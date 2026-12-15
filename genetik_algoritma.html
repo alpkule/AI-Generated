@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Evrim Konsolu · Genetik Algoritma</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --board-black:#14181C;
+    --panel:#1E262C;
+    --panel-alt:#242E35;
+    --flap-amber:#F0A83C;
+    --culture-green:#5FBF8F;
+    --alert-coral:#E85C4A;
+    --paper:#ECE7DD;
+    --muted:#7C8A88;
+    --line:#2C363D;
+    --mono: 'IBM Plex Mono', 'Courier New', monospace;
+    --sans: 'IBM Plex Sans', -apple-system, sans-serif;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background: var(--board-black);
+    color: var(--paper);
+    font-family: var(--sans);
+    padding: 28px 20px 60px;
+    min-height:100vh;
+  }
+  .wrap{ max-width: 980px; margin: 0 auto; }
+
+  /* ---------- Header ---------- */
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 14px; margin-bottom: 22px;
+  }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand .status-light{
+    width:10px; height:10px; border-radius:50%;
+    background: var(--muted);
+    box-shadow: 0 0 0 3px rgba(124,138,136,0.15);
+    transition: background .3s, box-shadow .3s;
+  }
+  .brand .status-light.running{
+    background: var(--culture-green);
+    box-shadow: 0 0 0 3px rgba(95,191,143,0.2);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  .brand .status-light.done{
+    background: var(--flap-amber);
+    box-shadow: 0 0 0 3px rgba(240,168,60,0.25);
+  }
+  @keyframes pulse{ 0%,100%{ opacity:1; } 50%{ opacity:.45; } }
+  .brand h1{
+    font-family: var(--mono); font-size: 15px; letter-spacing: .12em;
+    text-transform: uppercase; margin:0; font-weight:600; color: var(--paper);
+  }
+  .brand .sub{ font-size:11px; color: var(--muted); letter-spacing:.06em; }
+  .status-text{
+    font-family: var(--mono); font-size:11px; letter-spacing:.08em;
+    color: var(--muted); text-transform: uppercase;
+  }
+
+  /* ---------- Split-flap board ---------- */
+  .board{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 26px 20px;
+    margin-bottom: 18px;
+  }
+  .flap-row{
+    display:flex; flex-wrap:wrap; gap:6px; justify-content:center;
+    margin-bottom: 20px;
+  }
+  .flap{
+    position:relative;
+    width: 38px; height: 52px;
+    background: linear-gradient(180deg, #1B2329 0%, #10151A 100%);
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.04);
+    display:flex; align-items:center; justify-content:center;
+    overflow:hidden;
+  }
+  .flap::after{
+    content:""; position:absolute; left:0; right:0; top:50%;
+    height:1px; background: rgba(0,0,0,0.55); transform: translateY(-.5px);
+  }
+  .flap .letter{
+    font-family: var(--mono); font-weight:700; font-size:24px;
+    color: var(--flap-amber);
+    transform-origin: center;
+    transition: transform .09s ease-in;
+  }
+  .flap .letter.flipping{ transform: rotateX(82deg) scaleY(0.7); opacity:.5; }
+  .flap.space{ background: transparent; box-shadow:none; }
+  .flap.space::after{ display:none; }
+
+  .stats-row{
+    display:flex; flex-wrap:wrap; gap: 18px; justify-content:center;
+    font-family: var(--mono);
+  }
+  .stat{ text-align:center; min-width:110px; }
+  .stat .odometer{
+    font-size: 26px; font-weight:700; letter-spacing:.03em;
+    color: var(--paper);
+    background: var(--panel-alt);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 6px 10px;
+    display:inline-block;
+    min-width: 90px;
+  }
+  .stat .label{
+    font-size: 10px; letter-spacing:.12em; text-transform:uppercase;
+    color: var(--muted); margin-top: 6px;
+  }
+  .stat.success .odometer{ color: var(--culture-green); }
+  .stat.warn .odometer{ color: var(--alert-coral); }
+
+  /* ---------- Two-column layout ---------- */
+  .grid-2{
+    display:grid; grid-template-columns: 300px 1fr; gap: 18px;
+    margin-bottom: 18px;
+  }
+  @media (max-width: 760px){ .grid-2{ grid-template-columns: 1fr; } }
+
+  .panel{
+    background: var(--panel);
+    border:1px solid var(--line);
+    border-radius: 6px;
+    padding: 18px;
+  }
+  .panel h2{
+    font-family: var(--mono); font-size:11px; letter-spacing:.14em;
+    text-transform:uppercase; color: var(--muted);
+    margin: 0 0 14px 0; padding-bottom:8px; border-bottom:1px solid var(--line);
+  }
+
+  .field{ margin-bottom: 14px; }
+  .field label{
+    display:block; font-size:12px; color: var(--paper);
+    margin-bottom:5px; font-weight:500;
+  }
+  .field .hint{ font-size:10px; color:var(--muted); margin-top:4px; }
+  input[type="text"], input[type="number"]{
+    width:100%; background: var(--board-black);
+    border:1px solid var(--line); border-radius:4px;
+    color: var(--paper); font-family: var(--mono); font-size:13px;
+    padding: 8px 9px;
+  }
+  input[type="text"]:focus, input[type="number"]:focus, input[type="range"]:focus, button:focus{
+    outline: 2px solid var(--flap-amber); outline-offset: 2px;
+  }
+  .range-row{ display:flex; align-items:center; gap:10px; }
+  input[type="range"]{ flex:1; accent-color: var(--flap-amber); }
+  .range-val{ font-family:var(--mono); font-size:12px; color:var(--flap-amber); min-width:48px; text-align:right; }
+
+  details summary{
+    cursor:pointer; font-size:11px; letter-spacing:.08em; text-transform:uppercase;
+    color: var(--muted); margin: 4px 0 12px;
+  }
+  .adv-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+
+  .btn-row{ display:flex; gap:8px; margin-top: 4px; flex-wrap:wrap; }
+  button{
+    font-family: var(--mono); font-size:12px; letter-spacing:.06em;
+    text-transform:uppercase; font-weight:600;
+    border-radius:4px; border:1px solid var(--line);
+    padding: 10px 14px; cursor:pointer; background: var(--panel-alt); color: var(--paper);
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  button:hover{ border-color: var(--flap-amber); }
+  button.primary{ background: var(--flap-amber); color:#1A1300; border-color: var(--flap-amber); }
+  button.primary:hover{ filter: brightness(1.08); }
+  button:disabled{ opacity:.4; cursor:not-allowed; }
+  .error-msg{
+    font-family: var(--mono); font-size:11px; color: var(--alert-coral);
+    margin-top:8px; min-height: 14px;
+  }
+
+  /* ---------- Population grid ---------- */
+  .pop-grid{
+    display:grid; grid-template-columns: repeat(auto-fill, minmax(150px,1fr));
+    gap: 8px;
+  }
+  .pop-card{
+    background: var(--board-black); border:1px solid var(--line); border-radius:4px;
+    padding: 8px 9px;
+  }
+  .pop-card .word{
+    font-family: var(--mono); font-size:12px; letter-spacing:.02em;
+    white-space: pre; overflow:hidden; text-overflow:ellipsis;
+  }
+  .pop-card .word span.hit{ color: var(--culture-green); font-weight:700; }
+  .pop-card .word span.miss{ color: var(--muted); }
+  .pop-card .bar-bg{
+    height:4px; background: var(--line); border-radius:2px; margin-top:6px; overflow:hidden;
+  }
+  .pop-card .bar-fill{
+    height:100%; background: var(--flap-amber); border-radius:2px;
+    transition: width .2s ease;
+  }
+  .pop-empty{
+    font-family: var(--mono); font-size:12px; color: var(--muted);
+    grid-column: 1 / -1; text-align:center; padding: 20px 0;
+  }
+
+  /* ---------- Chart ---------- */
+  .chart-panel canvas{ width:100%; height:180px; display:block; }
+  .chart-legend{
+    display:flex; gap:16px; font-family:var(--mono); font-size:10px;
+    color:var(--muted); margin-top:8px; text-transform:uppercase; letter-spacing:.06em;
+  }
+  .chart-legend .dot{ display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; vertical-align:middle; }
+
+  footer{
+    margin-top: 24px; font-family: var(--mono); font-size:11px;
+    color: var(--muted); line-height:1.7; border-top:1px solid var(--line); padding-top:14px;
+  }
+  footer b{ color: var(--paper); }
+
+  @media (prefers-reduced-motion: reduce){
+    .flap .letter{ transition:none; }
+    .brand .status-light.running{ animation:none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <span class="status-light" id="statusLight"></span>
+      <div>
+        <h1>Evrim Konsolu</h1>
+        <div class="sub">Genetik Algoritma · Hedef Kelime Çözücü</div>
+      </div>
+    </div>
+    <div class="status-text" id="statusText">HAZIR</div>
+  </header>
+
+  <div class="board">
+    <div class="flap-row" id="flapRow"></div>
+    <div class="stats-row">
+      <div class="stat">
+        <div class="odometer" id="statGen">0000</div>
+        <div class="label">Nesil</div>
+      </div>
+      <div class="stat">
+        <div class="odometer" id="statFit">0/0</div>
+        <div class="label">Uygunluk</div>
+      </div>
+      <div class="stat" id="statPctBox">
+        <div class="odometer" id="statPct">%0.0</div>
+        <div class="label">Başarı</div>
+      </div>
+      <div class="stat">
+        <div class="odometer" id="statTime">0.0s</div>
+        <div class="label">Geçen Süre</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="panel">
+      <h2>Kontrol Paneli</h2>
+
+      <div class="field">
+        <label for="targetInput">Hedef Kelime</label>
+        <input type="text" id="targetInput" value="MERHABA DUNYA" maxlength="40">
+      </div>
+
+      <div class="field">
+        <label for="charsetInput">Karakter Seti</label>
+        <input type="text" id="charsetInput" value="ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ ">
+        <div class="hint">Hedefte olup sette olmayan karakterler otomatik eklenir.</div>
+      </div>
+
+      <div class="field">
+        <label for="popRange">Popülasyon Büyüklüğü</label>
+        <div class="range-row">
+          <input type="range" id="popRange" min="20" max="500" step="10" value="200">
+          <span class="range-val" id="popVal">200</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="mutRange">Mutasyon Oranı</label>
+        <div class="range-row">
+          <input type="range" id="mutRange" min="1" max="30" step="1" value="5">
+          <span class="range-val" id="mutVal">%5</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="speedRange">Hız (nesil / adım)</label>
+        <div class="range-row">
+          <input type="range" id="speedRange" min="1" max="15" step="1" value="1">
+          <span class="range-val" id="speedVal">1</span>
+        </div>
+        <div class="hint">Her zamanlayıcı tikinde işlenecek nesil sayısı.</div>
+      </div>
+
+      <details>
+        <summary>Gelişmiş Ayarlar</summary>
+        <div class="adv-grid">
+          <div class="field">
+            <label for="tourInput">Turnuva Boyutu</label>
+            <input type="number" id="tourInput" value="5" min="2" max="20">
+          </div>
+          <div class="field">
+            <label for="eliteInput">Elitizm Sayısı</label>
+            <input type="number" id="eliteInput" value="2" min="0" max="10">
+          </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label for="maxGenInput">Maksimum Nesil</label>
+            <input type="number" id="maxGenInput" value="5000" min="100" max="200000" step="100">
+          </div>
+        </div>
+      </details>
+
+      <div class="btn-row">
+        <button class="primary" id="startBtn">Başlat</button>
+        <button id="pauseBtn" disabled>Duraklat</button>
+        <button id="stepBtn">Tek Adım</button>
+        <button id="resetBtn">Sıfırla</button>
+      </div>
+      <div class="error-msg" id="errorMsg"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Popülasyon Örneği (uygunluğa göre en iyi 12)</h2>
+      <div class="pop-grid" id="popGrid">
+        <div class="pop-empty">Başlatmak için soldaki paneli kullanın.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel chart-panel">
+    <h2>Uygunluk Grafiği (nesile göre en iyi başarı %)</h2>
+    <canvas id="chart" width="900" height="180"></canvas>
+    <div class="chart-legend">
+      <span><span class="dot" style="background:var(--flap-amber);"></span>En iyi uygunluk %</span>
+      <span><span class="dot" style="background:var(--culture-green);"></span>Hedef (%100)</span>
+    </div>
+  </div>
+
+  <footer>
+    <div><b>Başarı kriteri:</b> tüm karakterler hedef kelime ile birebir eşleştiğinde (uygunluk = kelime uzunluğu) algoritma durur.</div>
+    <div><b>Yöntem:</b> turnuva seçilimi + tek noktalı çaprazlama + karakter bazlı mutasyon + elitizm.</div>
+    <div id="reportLine"></div>
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  const els = {
+    target: document.getElementById('targetInput'),
+    charset: document.getElementById('charsetInput'),
+    popRange: document.getElementById('popRange'), popVal: document.getElementById('popVal'),
+    mutRange: document.getElementById('mutRange'), mutVal: document.getElementById('mutVal'),
+    speedRange: document.getElementById('speedRange'), speedVal: document.getElementById('speedVal'),
+    tour: document.getElementById('tourInput'),
+    elite: document.getElementById('eliteInput'),
+    maxGen: document.getElementById('maxGenInput'),
+    startBtn: document.getElementById('startBtn'),
+    pauseBtn: document.getElementById('pauseBtn'),
+    stepBtn: document.getElementById('stepBtn'),
+    resetBtn: document.getElementById('resetBtn'),
+    errorMsg: document.getElementById('errorMsg'),
+    flapRow: document.getElementById('flapRow'),
+    statGen: document.getElementById('statGen'),
+    statFit: document.getElementById('statFit'),
+    statPct: document.getElementById('statPct'),
+    statPctBox: document.getElementById('statPctBox'),
+    statTime: document.getElementById('statTime'),
+    statusLight: document.getElementById('statusLight'),
+    statusText: document.getElementById('statusText'),
+    popGrid: document.getElementById('popGrid'),
+    chart: document.getElementById('chart'),
+    reportLine: document.getElementById('reportLine'),
+  };
+  const ctx = els.chart.getContext('2d');
+
+  els.popRange.addEventListener('input', () => els.popVal.textContent = els.popRange.value);
+  els.mutRange.addEventListener('input', () => els.mutVal.textContent = '%' + els.mutRange.value);
+  els.speedRange.addEventListener('input', () => els.speedVal.textContent = els.speedRange.value);
+
+  let state = null;
+  let timer = null;
+  let flapEls = [];
+  let displayedChars = [];
+  let startTime = null;
+  let elapsedFrozen = 0;
+
+  function toUpper(s){ return s.toLocaleUpperCase('tr-TR'); }
+
+  function buildBoard(target){
+    els.flapRow.innerHTML = '';
+    flapEls = [];
+    displayedChars = [];
+    for (let i = 0; i < target.length; i++) {
+      const isSpace = target[i] === ' ';
+      const flap = document.createElement('div');
+      flap.className = 'flap' + (isSpace ? ' space' : '');
+      const letter = document.createElement('div');
+      letter.className = 'letter';
+      letter.textContent = isSpace ? '' : '·';
+      flap.appendChild(letter);
+      els.flapRow.appendChild(flap);
+      flapEls.push(letter);
+      displayedChars.push(isSpace ? ' ' : '·');
+    }
+  }
+
+  function randomChar(charset){ return charset[Math.floor(Math.random() * charset.length)]; }
+
+  function flipTo(index, newChar, charset){
+    const el = flapEls[index];
+    if (!el || displayedChars[index] === newChar) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+      el.textContent = newChar;
+      displayedChars[index] = newChar;
+      return;
+    }
+    let ticks = 2;
+    let i = 0;
+    function tick(){
+      el.classList.add('flipping');
+      setTimeout(() => {
+        el.textContent = (i < ticks) ? randomChar(charset) : newChar;
+        el.classList.remove('flipping');
+        if (i < ticks) { i++; setTimeout(tick, 55); }
+        else { displayedChars[index] = newChar; }
+      }, 55);
+    }
+    tick();
+  }
+
+  function fitness(ind, target){
+    let s = 0;
+    for (let i = 0; i < ind.length; i++) if (ind[i] === target[i]) s++;
+    return s;
+  }
+
+  function randomIndividual(len, charset){
+    let s = '';
+    for (let i = 0; i < len; i++) s += randomChar(charset);
+    return s;
+  }
+
+  function tournamentSelect(pop, fits, tourSize){
+    let bestIdx = Math.floor(Math.random() * pop.length);
+    let bestFit = fits[bestIdx];
+    for (let i = 1; i < tourSize; i++) {
+      const idx = Math.floor(Math.random() * pop.length);
+      if (fits[idx] > bestFit) { bestFit = fits[idx]; bestIdx = idx; }
+    }
+    return pop[bestIdx];
+  }
+
+  function crossover(p1, p2){
+    if (p1.length < 2) return p1;
+    const point = 1 + Math.floor(Math.random() * (p1.length - 1));
+    return p1.slice(0, point) + p2.slice(point);
+  }
+
+  function mutate(ind, rate, charset){
+    let chars = ind.split('');
+    for (let i = 0; i < chars.length; i++) {
+      if (Math.random() < rate) chars[i] = randomChar(charset);
+    }
+    return chars.join('');
+  }
+
+  function renderWord(word, target){
+    let html = '';
+    for (let i = 0; i < word.length; i++) {
+      const cls = word[i] === target[i] ? 'hit' : 'miss';
+      const ch = word[i] === ' ' ? '&nbsp;' : word[i];
+      html += '<span class="' + cls + '">' + ch + '</span>';
+    }
+    return html;
+  }
+
+  function renderPopGrid(ranked, target){
+    els.popGrid.innerHTML = '';
+    const top = ranked.slice(0, 12);
+    for (const [ind, fit] of top) {
+      const card = document.createElement('div');
+      card.className = 'pop-card';
+      const pct = Math.round((fit / target.length) * 100);
+      card.innerHTML =
+        '<div class="word">' + renderWord(ind, target) + '</div>' +
+        '<div class="bar-bg"><div class="bar-fill" style="width:' + pct + '%"></div></div>';
+      els.popGrid.appendChild(card);
+    }
+  }
+
+  function drawChart(){
+    const w = els.chart.width, h = els.chart.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = '#2C363D';
+    ctx.lineWidth = 1;
+    for (let gy = 0; gy <= 4; gy++) {
+      const y = (h / 4) * gy;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    if (!state || state.history.length < 2) return;
+    const maxGen = state.history[state.history.length - 1].gen;
+    const minGen = state.history[0].gen;
+    const span = Math.max(1, maxGen - minGen);
+    ctx.beginPath();
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--flap-amber');
+    ctx.lineWidth = 2;
+    state.history.forEach((pt, i) => {
+      const x = ((pt.gen - minGen) / span) * (w - 6) + 3;
+      const y = h - (pt.pct / 100) * (h - 6) - 3;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    // hedef çizgisi (%100)
+    ctx.strokeStyle = '#5FBF8F';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(0, 3); ctx.lineTo(w, 3); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  function pushHistory(gen, fit, targetLen){
+    const pct = (fit / targetLen) * 100;
+    state.history.push({ gen, pct });
+    if (state.history.length > 600) {
+      // eski noktaları seyrelt (performans için)
+      state.history = state.history.filter((_, i) => i % 2 === 0);
+    }
+  }
+
+  function fmtTime(sec){ return sec.toFixed(1) + 's'; }
+
+  function setStatus(mode){
+    els.statusLight.classList.remove('running', 'done');
+    if (mode === 'running') { els.statusLight.classList.add('running'); els.statusText.textContent = 'ÇALIŞIYOR'; }
+    else if (mode === 'done') { els.statusLight.classList.add('done'); els.statusText.textContent = 'TAMAMLANDI'; }
+    else if (mode === 'maxed') { els.statusLight.classList.add('done'); els.statusText.textContent = 'MAKS. NESİLE ULAŞILDI'; }
+    else if (mode === 'paused') { els.statusText.textContent = 'DURAKLATILDI'; }
+    else { els.statusText.textContent = 'HAZIR'; }
+  }
+
+  function currentElapsed(){
+    if (!startTime) return elapsedFrozen;
+    return elapsedFrozen + (performance.now() - startTime) / 1000;
+  }
+
+  function updateStats(genBestFit, targetLen){
+    els.statGen.textContent = String(state.generation).padStart(4, '0');
+    els.statFit.textContent = state.bestFitness + '/' + targetLen;
+    const pct = (state.bestFitness / targetLen) * 100;
+    els.statPct.textContent = '%' + pct.toFixed(1);
+    els.statPctBox.className = 'stat' + (pct >= 99.999 ? ' success' : (pct < 40 ? ' warn' : ''));
+    els.statTime.textContent = fmtTime(currentElapsed());
+  }
+
+  function initState(){
+    const rawTarget = toUpper(els.target.value.trim());
+    if (!rawTarget) { els.errorMsg.textContent = 'Lütfen bir hedef kelime girin.'; return null; }
+    let charset = toUpper(els.charset.value);
+    const missing = [...new Set(rawTarget)].filter(c => !charset.includes(c));
+    if (missing.length) charset += missing.join('');
+    if (!charset.length) { els.errorMsg.textContent = 'Karakter seti boş olamaz.'; return null; }
+    els.errorMsg.textContent = '';
+
+    const populationSize = parseInt(els.popRange.value, 10);
+    const mutationRate = parseInt(els.mutRange.value, 10) / 100;
+    const tournamentSize = Math.min(parseInt(els.tour.value, 10) || 5, populationSize);
+    const elitism = Math.min(parseInt(els.elite.value, 10) || 0, populationSize);
+    const maxGenerations = parseInt(els.maxGen.value, 10) || 5000;
+
+    const population = [];
+    for (let i = 0; i < populationSize; i++) population.push(randomIndividual(rawTarget.length, charset));
+
+    return {
+      target: rawTarget, charset, populationSize, mutationRate, tournamentSize, elitism, maxGenerations,
+      population, generation: 0, bestFitness: -1, bestIndividual: null,
+      history: [], finished: false,
+    };
+  }
+
+  function stepGeneration(){
+    if (!state || state.finished) return;
+    const fits = state.population.map(ind => fitness(ind, state.target));
+    let gi = 0;
+    for (let i = 1; i < fits.length; i++) if (fits[i] > fits[gi]) gi = i;
+    const genBest = state.population[gi], genBestFit = fits[gi];
+    if (genBestFit > state.bestFitness) { state.bestFitness = genBestFit; state.bestIndividual = genBest; }
+    state.generation++;
+    pushHistory(state.generation, state.bestFitness, state.target.length);
+
+    for (let i = 0; i < state.bestIndividual.length; i++) flipTo(i, state.bestIndividual[i], state.charset);
+    updateStats(genBestFit, state.target.length);
+
+    const ranked = state.population
+      .map((ind, i) => [ind, fits[i]])
+      .sort((a, b) => b[1] - a[1]);
+    renderPopGrid(ranked, state.target);
+    drawChart();
+
+    if (state.bestIndividual === state.target) { finish(true); return; }
+    if (state.generation >= state.maxGenerations) { finish(false); return; }
+
+    let next = ranked.slice(0, state.elitism).map(x => x[0]);
+    while (next.length < state.populationSize) {
+      const p1 = tournamentSelect(state.population, fits, state.tournamentSize);
+      const p2 = tournamentSelect(state.population, fits, state.tournamentSize);
+      let child = crossover(p1, p2);
+      child = mutate(child, state.mutationRate, state.charset);
+      next.push(child);
+    }
+    state.population = next;
+  }
+
+  function finish(success){
+    state.finished = true;
+    stopTimer();
+    elapsedFrozen = currentElapsed();
+    startTime = null;
+    setStatus(success ? 'done' : 'maxed');
+    updateStats(state.bestFitness, state.target.length);
+    els.startBtn.disabled = true;
+    els.pauseBtn.disabled = true;
+    els.stepBtn.disabled = true;
+    if (success) {
+      els.reportLine.innerHTML = '<b>Sonuç:</b> \u201c' + state.bestIndividual + '\u201d hedefine <b>' +
+        state.generation + '</b> nesilde ulaşıldı (' + fmtTime(elapsedFrozen) + ').';
+    } else {
+      els.reportLine.innerHTML = '<b>Sonuç:</b> maksimum nesil sayısına (' + state.maxGenerations +
+        ') ulaşıldı, en iyi sonuç: \u201c' + state.bestIndividual + '\u201d (' + state.bestFitness + '/' +
+        state.target.length + ').';
+    }
+  }
+
+  function stopTimer(){ if (timer) { clearInterval(timer); timer = null; } }
+
+  function tickLoop(){
+    const speed = parseInt(els.speedRange.value, 10) || 1;
+    for (let i = 0; i < speed && state && !state.finished; i++) stepGeneration();
+  }
+
+  els.startBtn.addEventListener('click', () => {
+    if (!state || state.finished) {
+      state = initState();
+      if (!state) return;
+      buildBoard(state.target);
+      els.reportLine.textContent = '';
+      elapsedFrozen = 0;
+    }
+    if (!state) return;
+    startTime = performance.now();
+    setStatus('running');
+    els.startBtn.disabled = true;
+    els.pauseBtn.disabled = false;
+    els.stepBtn.disabled = true;
+    [els.target, els.charset, els.popRange, els.mutRange, els.tour, els.elite, els.maxGen].forEach(e => e.disabled = true);
+    timer = setInterval(tickLoop, 40);
+  });
+
+  els.pauseBtn.addEventListener('click', () => {
+    stopTimer();
+    if (startTime) { elapsedFrozen = currentElapsed(); startTime = null; }
+    setStatus('paused');
+    els.startBtn.disabled = false;
+    els.startBtn.textContent = 'Devam Et';
+    els.pauseBtn.disabled = true;
+    els.stepBtn.disabled = false;
+  });
+
+  els.stepBtn.addEventListener('click', () => {
+    if (!state || state.finished) {
+      state = initState();
+      if (!state) return;
+      buildBoard(state.target);
+      els.reportLine.textContent = '';
+      elapsedFrozen = 0;
+      [els.target, els.charset, els.popRange, els.mutRange, els.tour, els.elite, els.maxGen].forEach(e => e.disabled = true);
+    }
+    stepGeneration();
+    els.startBtn.disabled = false;
+    els.startBtn.textContent = 'Devam Et';
+  });
+
+  els.resetBtn.addEventListener('click', () => {
+    stopTimer();
+    state = null;
+    startTime = null;
+    elapsedFrozen = 0;
+    els.startBtn.disabled = false;
+    els.startBtn.textContent = 'Başlat';
+    els.pauseBtn.disabled = true;
+    els.stepBtn.disabled = false;
+    els.errorMsg.textContent = '';
+    els.reportLine.textContent = '';
+    setStatus('idle');
+    [els.target, els.charset, els.popRange, els.mutRange, els.tour, els.elite, els.maxGen].forEach(e => e.disabled = false);
+    buildBoard(toUpper(els.target.value.trim()) || '');
+    els.statGen.textContent = '0000';
+    els.statFit.textContent = '0/0';
+    els.statPct.textContent = '%0.0';
+    els.statPctBox.className = 'stat';
+    els.statTime.textContent = '0.0s';
+    els.popGrid.innerHTML = '<div class="pop-empty">Başlatmak için soldaki paneli kullanın.</div>';
+    ctx.clearRect(0, 0, els.chart.width, els.chart.height);
+  });
+
+  // İlk yükleme
+  buildBoard(toUpper(els.target.value.trim()));
+  setStatus('idle');
+})();
+</script>
+</body>
+</html>

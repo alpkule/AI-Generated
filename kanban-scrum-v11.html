@@ -1,0 +1,2136 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Kanban + Scrum</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --col:#ebecf0; --card:#fff; --text:#172b4d;
+    --muted:#5e6c84; --accent:#0052cc; --danger:#de350b;
+    --high:#de350b; --med:#ff991f; --low:#36b37e; --done:#36b37e;
+    --radius:8px; --shadow:0 1px 2px rgba(9,30,66,.25);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+       background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column}
+  /* Panolar */
+  #boards{display:flex;gap:4px;align-items:center;padding:8px 16px 0;background:#fff;
+          border-bottom:1px solid #dfe1e6;overflow-x:auto;flex-wrap:nowrap}
+  .board-tab{padding:6px 12px;border:1px solid #dfe1e6;border-bottom:none;
+             border-radius:8px 8px 0 0;background:#f4f5f7;cursor:pointer;font-size:13px;
+             white-space:nowrap;display:flex;align-items:center;gap:6px}
+  .board-tab.active{background:var(--bg);font-weight:600}
+  .board-tab.system{background:#e6f0ff;border-color:#b3d4ff}
+  .board-tab.history{background:#fff0b3;border-color:#ffe380}
+  .board-tab.release{background:#e3fcef;border-color:#abf5d1}
+  .board-tab .close{opacity:.5;font-size:11px}
+  .board-tab .close:hover{opacity:1;color:var(--danger)}
+  #boards .add-board{padding:4px 10px;font-size:13px}
+  /* Üst bar */
+  header{display:flex;gap:8px;align-items:center;padding:10px 16px;background:#fff;
+         border-bottom:1px solid #dfe1e6;flex-wrap:wrap}
+  header h1{font-size:16px;margin:0 12px 0 0}
+  header input[type=search]{flex:1;min-width:160px;padding:6px 10px;border:1px solid #dfe1e6;
+         border-radius:var(--radius);font-size:14px}
+  button{cursor:pointer;border:1px solid #dfe1e6;background:#fff;border-radius:var(--radius);
+         padding:6px 12px;font-size:14px;color:var(--text)}
+  button:hover:not(:disabled){background:#f4f5f7}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  button.primary:hover:not(:disabled){background:#0047b3}
+  button.danger{color:var(--danger)}
+  /* Sprint bar */
+  #sprintBar{display:flex;align-items:center;gap:12px;padding:10px 16px;
+             background:#fff;border-bottom:1px solid #dfe1e6;font-size:13px}
+  #sprintBar .title{font-weight:600;min-width:0;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #progressWrap{flex:1;max-width:360px;height:8px;background:#dfe1e6;border-radius:4px;overflow:hidden}
+  #progressBar{height:100%;background:var(--done);width:0;transition:width .3s}
+  /* Tahta */
+  #board{flex:1;display:flex;gap:12px;padding:16px;overflow-x:auto;align-items:flex-start}
+  .column{background:var(--col);border-radius:var(--radius);width:280px;flex:0 0 280px;
+          max-height:100%;display:flex;flex-direction:column}
+  .column.col-dragging{opacity:.4}
+  .column.wip-exceeded{outline:2px solid var(--danger);outline-offset:-2px}
+  .column-head{display:flex;align-items:center;gap:6px;padding:10px 12px;cursor:grab}
+  .column-head:active{cursor:grabbing}
+  .column-head h2{font-size:14px;margin:0;flex:1;font-weight:600;cursor:text}
+  .count{background:#dfe1e6;border-radius:10px;padding:1px 8px;font-size:12px;color:var(--muted)}
+  .count.warn{background:#ffebe6;color:var(--danger);font-weight:600}
+  .cards{list-style:none;margin:0;padding:0 8px 8px;overflow-y:auto;flex:1;min-height:40px}
+  .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);
+        padding:8px 10px;margin-bottom:8px;cursor:grab;border-left:3px solid transparent;
+        display:flex;gap:8px;align-items:flex-start}
+  .card:focus{outline:2px solid var(--accent);outline-offset:1px}
+  .card.dragging{opacity:.4}
+  .card.priority-high{border-left-color:var(--high)}
+  .card.priority-med{border-left-color:var(--med)}
+  .card.priority-low{border-left-color:var(--low)}
+  .card.done{background:#f1fbf6}
+  .card.done .card-title{text-decoration:line-through;color:var(--muted)}
+  .card.locked{position:relative}
+  .card.locked::after{content:"🔒";position:absolute;top:6px;right:6px;font-size:11px;opacity:.45}
+  .card input[type=checkbox]{margin-top:2px;width:16px;height:16px;cursor:pointer;flex:0 0 auto}
+  .card-main{flex:1;min-width:0}
+  .card-title{font-size:14px;word-break:break-word}
+  .card-meta{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;font-size:11px;color:var(--muted)}
+  .tag{border-radius:4px;padding:1px 6px;font-size:11px;color:#fff}
+  .due.overdue{color:var(--danger);font-weight:600}
+  .done-at{color:var(--done);font-weight:600}
+  .add-card{width:100%;text-align:left;border:none;background:transparent;color:var(--muted);
+            padding:6px 8px;border-radius:var(--radius);font-size:13px}
+  .add-card:hover{background:#dfe1e6}
+  /* Toast */
+  #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);
+         background:#172b4d;color:#fff;padding:10px 18px;border-radius:8px;font-size:13px;
+         opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:9999;
+         box-shadow:0 6px 24px rgba(0,0,0,.25)}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  /* Modal */
+  dialog{border:none;border-radius:12px;padding:0;width:min(560px,92vw);
+         box-shadow:0 8px 32px rgba(0,0,0,.25)}
+  dialog::backdrop{background:rgba(9,30,66,.4)}
+  .modal-body{padding:20px;display:flex;flex-direction:column;gap:12px}
+  .modal-body h3{margin:0 0 4px}
+  .field{display:flex;flex-direction:column;gap:4px;font-size:13px}
+  .field label{font-weight:600;color:var(--muted)}
+  .field input,.field select,.field textarea{padding:8px;border:1px solid #dfe1e6;
+        border-radius:6px;font-size:14px;font-family:inherit}
+  .row{display:flex;gap:12px}.row>*{flex:1}
+  .modal-actions{display:flex;justify-content:space-between;gap:8px;margin-top:8px}
+  .modal-actions .right{display:flex;gap:8px}
+  .empty{color:var(--muted);font-size:13px;padding:8px;text-align:center}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+           clip:rect(0,0,0,0);border:0}
+  .lock-notice{font-size:12px;color:var(--muted);background:#f4f5f7;padding:8px 10px;
+               border-radius:6px;border-left:3px solid var(--med)}
+  /* Etiketler */
+  .tag-editor{display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+              border:1px solid #dfe1e6;border-radius:6px;padding:6px;min-height:38px}
+  .tag-chip{display:inline-flex;align-items:center;gap:4px;border-radius:4px;
+            padding:2px 6px;font-size:12px;color:#fff}
+  .tag-chip button{background:transparent;border:none;color:inherit;padding:0 2px;
+                   font-size:12px;cursor:pointer}
+  .tag-editor input{border:none;outline:none;padding:2px;font-size:13px;flex:1;min-width:80px}
+  .color-palette{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+  .swatch{width:22px;height:22px;border-radius:4px;cursor:pointer;border:2px solid transparent}
+  .swatch.selected{border-color:#172b4d}
+  /* Geçmiş görünümü */
+  #historyView{flex:1;overflow-y:auto;padding:20px;display:none}
+  #historyView.active{display:block}
+  .history-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+                gap:12px;margin-bottom:24px}
+  .stat-card{background:#fff;border-radius:var(--radius);padding:14px 16px;
+             box-shadow:var(--shadow)}
+  .stat-card .label{font-size:12px;color:var(--muted);text-transform:uppercase;
+                    letter-spacing:.04em;font-weight:600}
+  .stat-card .value{font-size:26px;font-weight:700;margin-top:4px}
+  .history-table{width:100%;background:#fff;border-radius:var(--radius);
+                 box-shadow:var(--shadow);border-collapse:collapse;overflow:hidden}
+  .history-table th,.history-table td{padding:10px 12px;text-align:left;font-size:13px;
+                 border-bottom:1px solid #dfe1e6}
+  .history-table th{background:#f4f5f7;font-weight:600;color:var(--muted)}
+  .history-table tr.clickable{cursor:pointer}
+  .history-table tr.clickable:hover{background:#f4f5f7}
+  .ratio{display:inline-flex;align-items:center;gap:8px}
+  .ratio-bar{width:80px;height:6px;background:#dfe1e6;border-radius:3px;overflow:hidden}
+  .ratio-bar > div{height:100%;background:var(--done)}
+  .chart-wrap{background:#fff;border-radius:var(--radius);padding:16px;
+              box-shadow:var(--shadow);margin-bottom:24px}
+  .chart-wrap h3{margin:0 0 4px;font-size:14px}
+  .chart-wrap .chart-sub{font-size:12px;color:var(--muted);margin-bottom:12px}
+  .chart-scroll{overflow-x:auto;padding-bottom:6px}
+  .chart-legend{display:flex;gap:16px;margin-top:10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+  .chart-legend .sw{display:inline-block;width:12px;height:12px;border-radius:2px;
+                    margin-right:4px;vertical-align:middle}
+  .chart-label{font-size:11px;fill:var(--muted)}
+  .chart-date{font-size:9px;fill:#97a0af}
+  /* Geçmiş detay modalı */
+  #histDetailDialog .modal-body{max-height:70vh;overflow-y:auto}
+  .hist-list{list-style:none;padding:0;margin:8px 0 0}
+  .hist-list li{padding:6px 8px;border-radius:6px;font-size:13px;margin-bottom:4px;
+                background:#f4f5f7}
+  .hist-list li.done{background:#f1fbf6}
+  .hist-list li .meta{color:var(--muted);font-size:11px;margin-left:6px}
+  @media(max-width:600px){.column{flex:0 0 85vw;width:85vw}}
+</style>
+</head>
+<body>
+
+<nav id="boards" aria-label="Panolar"></nav>
+
+<header>
+  <h1>📋 Kanban + Scrum</h1>
+  <input id="search" type="search" placeholder="Ara…" aria-label="Ara" />
+  <button id="addCol">+ Sütun</button>
+  <button id="undo" title="Geri al (Ctrl+Z)">↶</button>
+  <button id="redo" title="Yinele (Ctrl+Y)">↷</button>
+  <button id="showCfd" title="Kümülatif akış diyagramı">📊 CFD</button>
+  <button id="export">Dışa Aktar</button>
+  <button id="import">İçe Aktar</button>
+  <input id="fileInput" type="file" accept=".json,.md" class="sr-only" />
+</header>
+
+<div id="sprintBar" style="display:none">
+  <span class="title" id="sprintTitle">Sprint</span>
+  <span id="sprintStats">Tamamlanan: 0 / 0</span>
+  <div id="progressWrap"><div id="progressBar"></div></div>
+  <button id="showBurn">📉 Burndown</button>
+  <button id="editSprint">Hedef / Bitiş</button>
+  <button id="closeSprint" class="primary">Sprint'i Kapat</button>
+</div>
+
+<main id="board" aria-label="Kanban tahtası"></main>
+<section id="historyView" aria-label="Sprint geçmişi"></section>
+
+<!-- Kart modalı -->
+<dialog id="cardDialog">
+  <form method="dialog" class="modal-body" id="cardForm">
+    <h3 id="dlgTitle">Kart</h3>
+    <div id="lockNotice" class="lock-notice" style="display:none">
+      🔒 Bu kart Sprint Backlog'a alınmış. Silmek için önce Product Backlog'ta işaretini kaldırın.
+    </div>
+    <div class="field">
+      <label for="fTitle">Başlık</label>
+      <input id="fTitle" required maxlength="200" />
+    </div>
+    <div class="field">
+      <label for="fDesc">Açıklama</label>
+      <textarea id="fDesc" rows="3"></textarea>
+    </div>
+    <div class="field">
+      <label for="fCheck">Kontrol listesi: alt görevler / kabul kriterleri (her satır bir madde)</label>
+      <textarea id="fCheck" rows="3" placeholder="- [ ] Kabul kriteri&#10;- [x] Tamamlanmış alt görev"></textarea>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="fPriority">Öncelik</label>
+        <select id="fPriority">
+          <option value="">—</option>
+          <option value="high">Yüksek</option>
+          <option value="med">Orta</option>
+          <option value="low">Düşük</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fDue">Son tarih</label>
+        <input id="fDue" type="date" />
+      </div>
+      <div class="field">
+        <label for="fPoints">Puan</label>
+        <input id="fPoints" type="number" min="0" max="999" step="1" />
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="fRelease">Teslimat</label>
+        <select id="fRelease"></select>
+      </div>
+      <div class="field">
+        <label for="fRole">Rol (MoSCoW)</label>
+        <select id="fRole">
+          <option value="">—</option><option value="must">Must</option><option value="should">Should</option>
+          <option value="could">Could</option><option value="wont">Won't</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fKind">Tür</label>
+        <select id="fKind"><option value="">—</option><option value="value">Değer</option><option value="enabler">Enabler</option></select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="fColumn">Sütun</label>
+      <select id="fColumn"></select>
+    </div>
+    <div class="field">
+      <label>Etiketler (yaz, Enter ile ekle)</label>
+      <div class="tag-editor" id="tagEditor">
+        <input id="tagInput" placeholder="etiket…" />
+      </div>
+      <div class="color-palette" id="colorPalette" aria-label="Etiket rengi"></div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="danger" id="btnDelete">Sil</button>
+      <div class="right">
+        <button type="button" id="btnCancel">İptal</button>
+        <button type="submit" class="primary" id="btnSave">Kaydet</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<!-- Sprint geçmiş detayı -->
+<dialog id="histDetailDialog">
+  <div class="modal-body">
+    <h3 id="histTitle">Sprint</h3>
+    <div id="histSummary"></div>
+    <div id="histLists"></div>
+    <div class="modal-actions">
+      <span></span>
+      <div class="right">
+        <button type="button" id="histClose">Kapat</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="cfdDialog" style="width:min(640px,94vw)">
+  <div class="modal-body">
+    <h3 id="cfdTitle">📊 Kümülatif Akış</h3>
+    <div id="cfdBody"></div>
+    <div class="modal-actions"><span></span><div class="right"><button type="button" id="cfdClose">Kapat</button></div></div>
+  </div>
+</dialog>
+
+<dialog id="burnDialog" style="width:min(640px,94vw)">
+  <div class="modal-body">
+    <h3>📉 Burndown ve Kapsam Değişikliği</h3>
+    <div id="burnBody"></div>
+    <div class="modal-actions"><span></span><div class="right"><button type="button" id="burnClose">Kapat</button></div></div>
+  </div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'kanban.scrum.v5';
+  const MAX_HISTORY = 50;
+  const TAG_COLORS = ['#0052cc','#36b37e','#ff991f','#de350b','#6554c0','#00b8d9','#ff5630','#6554c0'];
+  const PRODUCT_BOARD_ID = 'product-backlog';
+  const SPRINT_BOARD_ID = 'sprint-backlog';
+  const HISTORY_BOARD_ID = 'sprint-history';
+  const RELEASE_BOARD_ID = 'releases';
+  const ROLE = {must: 'Must', should: 'Should', could: 'Could', wont: "Won't"};
+
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+
+  // ---------- Durum ----------
+  const state = {
+    boards: {},
+    boardOrder: [],
+    activeBoard: null,
+    tags: {},
+    filter: '',
+    releases: [],
+    sprint: { name: 'Sprint 1', number: 1, startedAt: today() },
+    sprintHistory: []
+  };
+  let editing = null;
+  const openLists = new Set();
+  let editingTag = null;
+  const undoStack = [], redoStack = [];
+
+  const active = () => state.boards[state.activeBoard];
+  const productBoard = () => state.boards[PRODUCT_BOARD_ID];
+  const sprintBoard  = () => state.boards[SPRINT_BOARD_ID];
+  const isHistoryView = () => state.activeBoard === HISTORY_BOARD_ID;
+  const isReleaseView = () => state.activeBoard === RELEASE_BOARD_ID;
+
+  // ---------- Toast ----------
+  let toastTimer = null;
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  // ---------- Kurulum ----------
+  function makeProductBoard() {
+    return {
+      id: PRODUCT_BOARD_ID, name: '📥 Product Backlog', type: 'product',
+      columns: [
+        { id: uid(), title: 'Backlog',  cardIds: [], wipLimit: 0 },
+        { id: uid(), title: 'Seçildi',  cardIds: [], wipLimit: 0 },
+        { id: uid(), title: 'Arşiv',    cardIds: [], wipLimit: 0 }
+      ],
+      cards: {}
+    };
+  }
+  function makeSprintBoard() {
+    return {
+      id: SPRINT_BOARD_ID, name: '🏃 Sprint Backlog', type: 'sprint',
+      columns: [
+        { id: uid(), title: 'Yapılacak',    cardIds: [], wipLimit: 0 },
+        { id: uid(), title: 'Devam Ediyor', cardIds: [], wipLimit: 0 },
+        { id: uid(), title: 'Bitti',        cardIds: [], wipLimit: 0 }
+      ],
+      cards: {}
+    };
+  }
+  function defaultData() {
+    const pb = makeProductBoard();
+    const sb = makeSprintBoard();
+    return {
+      boards: {[pb.id]: pb, [sb.id]: sb},
+      boardOrder: [pb.id, sb.id],
+      activeBoard: sb.id,
+      tags: {},
+      sprint: { name: 'Sprint 1', number: 1, startedAt: today() },
+      sprintHistory: []
+    };
+  }
+
+  // ---------- Kalıcılık ----------
+  function save() {
+    snapCfd();
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      boards: state.boards, boardOrder: state.boardOrder,
+      activeBoard: state.activeBoard, tags: state.tags,
+      sprint: state.sprint, sprintHistory: state.sprintHistory, releases: state.releases
+    })); } catch (e) { toast('⚠ Kaydedilemedi: ' + e.message); }
+  }
+  // Kartları tek referansta birleştirir, eski/bozuk verileri onarır
+  function relink() {
+    const pb = state.boards[PRODUCT_BOARD_ID], sb = state.boards[SPRINT_BOARD_ID];
+    if (!pb || !sb) return;
+    for (const id of Object.keys(sb.cards || {})) {
+      const m = Object.assign({}, pb.cards[id] || {}, sb.cards[id]);
+      pb.cards[id] = sb.cards[id] = m;
+    }
+    for (const id of Object.keys(pb.cards)) {
+      const c = pb.cards[id];
+      if (c.selected && !sb.cards[id]) { c.selected = false; delete c.sprint; }
+    }
+    for (const b of Object.values(state.boards))
+      for (const col of b.columns) col.cardIds = col.cardIds.filter(id => b.cards[id]);
+    const sp = state.sprint;
+    if (sp && !sp.events) {
+      sp.events = [];
+      for (const col of sb.columns) for (const id of col.cardIds) {
+        const c = sb.cards[id]; if (!c) continue;
+        const p = +c.points || 0, n = (c.title || '').slice(0, 60);
+        sp.events.push({d: sp.startedAt, t: 'a', p, n});
+        if (c.done) sp.events.push({d: c.doneAt || today(), t: 'd', p, n});
+      }
+    }
+  }
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) { Object.assign(state, defaultData()); return; }
+      const d = JSON.parse(raw);
+      state.boards = d.boards || {};
+      state.boardOrder = d.boardOrder || [];
+      state.tags = d.tags || {};
+      state.sprint = d.sprint || {name:'Sprint 1', number:1, startedAt: today()};
+      state.sprintHistory = d.sprintHistory || [];
+      state.releases = d.releases || [];
+      state.activeBoard = d.activeBoard
+        && (state.boards[d.activeBoard] || d.activeBoard === HISTORY_BOARD_ID || d.activeBoard === RELEASE_BOARD_ID)
+        ? d.activeBoard : (state.boardOrder[0] || HISTORY_BOARD_ID);
+      if (!state.boards[PRODUCT_BOARD_ID]) {
+        const pb = makeProductBoard();
+        state.boards[pb.id] = pb; state.boardOrder.unshift(pb.id);
+      }
+      if (!state.boards[SPRINT_BOARD_ID]) {
+        const sb = makeSprintBoard();
+        state.boards[sb.id] = sb; state.boardOrder.push(sb.id);
+      }
+      if (!state.activeBoard) state.activeBoard = SPRINT_BOARD_ID;
+      relink();
+    } catch { Object.assign(state, defaultData()); }
+  }
+
+  // ---------- Geçmiş ----------
+  function snapshot() {
+    return JSON.stringify({
+      boards: state.boards, boardOrder: state.boardOrder, tags: state.tags,
+      sprint: state.sprint, sprintHistory: state.sprintHistory, releases: state.releases
+    });
+  }
+  function pushHistory() {
+    undoStack.push(snapshot());
+    if (undoStack.length > MAX_HISTORY) undoStack.shift();
+    redoStack.length = 0;
+  }
+  function applySnapshot(json) {
+    const d = JSON.parse(json);
+    state.boards = d.boards;
+    state.boardOrder = d.boardOrder;
+    state.tags = d.tags;
+    state.sprint = d.sprint;
+    state.sprintHistory = d.sprintHistory || [];
+    state.releases = d.releases || [];
+    relink();
+    renderAll();
+  }
+  function undo() {
+    if (!undoStack.length) return;
+    redoStack.push(snapshot());
+    applySnapshot(undoStack.pop());
+    save();
+  }
+  function redo() {
+    if (!redoStack.length) return;
+    undoStack.push(snapshot());
+    applySnapshot(redoStack.pop());
+    save();
+  }
+
+  // ---------- Yardımcılar ----------
+  function tagColor(name) {
+    if (state.tags[name]) return state.tags[name];
+    let h = 0;
+    for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) & 0xffffffff;
+    return TAG_COLORS[Math.abs(h) % TAG_COLORS.length];
+  }
+  function setTagColor(name, color) { state.tags[name] = color; }
+
+  function findCardLocation(cardId, boardId = state.activeBoard) {
+    const b = state.boards[boardId];
+    if (!b) return null;
+    for (const col of b.columns) {
+      const idx = col.cardIds.indexOf(cardId);
+      if (idx !== -1) return {board: b, col, idx};
+    }
+    return null;
+  }
+  function matchesFilter(card) {
+    const q = state.filter.trim().toLowerCase();
+    if (!q) return true;
+    const hay = [card.title, card.desc, (card.tags||[]).join(' '), card.priority||'',
+                 (card.checklist||[]).map(i => i.t).join(' ')]
+      .join(' ').toLowerCase();
+    return hay.includes(q);
+  }
+  function columnOf(board, title) {
+    return board.columns.find(c => c.title === title);
+  }
+
+  // ---------- Çekirdek Scrum mantığı ----------
+  function toggleCardInSprint(card, checked) {
+    const pb = productBoard();
+    const sb = sprintBoard();
+    if (checked) {
+      card.selected = true;
+      card.done = false; delete card.doneAt;
+      card.sprint = state.sprint.number;
+      let loc = findCardLocation(card.id, SPRINT_BOARD_ID);
+      if (!loc) {
+        logEv('a', card);
+        const todo = columnOf(sb, 'Yapılacak');
+        if (!sb.cards[card.id]) sb.cards[card.id] = card;
+        todo.cardIds.push(card.id);
+        const src = findCardLocation(card.id, PRODUCT_BOARD_ID);
+        if (src && src.col.title !== 'Seçildi') {
+          src.col.cardIds.splice(src.idx, 1);
+          columnOf(pb, 'Seçildi').cardIds.push(card.id);
+        }
+      }
+    } else {
+      if (findCardLocation(card.id, SPRINT_BOARD_ID)) { if (card.done) logEv('u', card); logEv('r', card); }
+      card.selected = false;
+      card.done = false; delete card.doneAt; delete card.startedAt;
+      delete card.sprint;
+      const loc = findCardLocation(card.id, SPRINT_BOARD_ID);
+      if (loc) loc.col.cardIds.splice(loc.idx, 1);
+      const psrc = findCardLocation(card.id, PRODUCT_BOARD_ID);
+      if (psrc && psrc.col.title !== 'Backlog') {
+        psrc.col.cardIds.splice(psrc.idx, 1);
+        columnOf(pb, 'Backlog').cardIds.push(card.id);
+      }
+    }
+  }
+
+  function syncDoneState(card, colTitle) {
+    if (!card) return;
+    if (card.sprint) {
+      if (colTitle === 'Yapılacak') delete card.startedAt;
+      else if (!card.startedAt) card.startedAt = today();
+    }
+    if (colTitle === 'Bitti') {
+      if (!card.done) { card.done = true; card.doneAt = today(); logEv('d', card); }
+    } else {
+      if (card.done) { card.done = false; delete card.doneAt; logEv('u', card); }
+    }
+  }
+
+  // Sprint olay günlüğü: a=eklendi, r=çıkarıldı, d=tamamlandı, u=tamamlanma geri alındı
+  function logEv(t, card) {
+    if (!card || card.sprint !== state.sprint.number) return;
+    (state.sprint.events ||= []).push({d: today(), t, p: +card.points || 0, n: (card.title || '').slice(0, 60)});
+  }
+  const lateCount = t => (state.sprint.events || []).filter(e => e.t === t && e.d > state.sprint.startedAt).length;
+  function parseChecklist(text) {
+    return text.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+      const m = l.match(/^(?:[-*]\s*)?\[([ xX])\]\s*(.*)$/);
+      return m ? {t: m[2].trim(), d: m[1] !== ' '} : {t: l.replace(/^[-*]\s*/, ''), d: false};
+    }).filter(i => i.t);
+  }
+  const checklistText = list => (list || []).map(i => `- [${i.d ? 'x' : ' '}] ${i.t}`).join('\n');
+
+  // Product Backlog'ta "Seçildi" sütunu ile sprint üyeliğini senkron tutar
+  function syncProductSelection(card, colTitle) {
+    if (!card) return;
+    if (colTitle === 'Seçildi' && !card.selected) {
+      toggleCardInSprint(card, true);
+    } else if (colTitle !== 'Seçildi' && card.selected) {
+      if (card.done) logEv('u', card);
+      logEv('r', card);
+      card.selected = false; card.done = false; delete card.doneAt; delete card.startedAt; delete card.sprint;
+      const sl = findCardLocation(card.id, SPRINT_BOARD_ID);
+      if (sl) sl.col.cardIds.splice(sl.idx, 1);
+      toast("Kart sprint'ten çıkarıldı");
+    }
+  }
+
+  function closeSprint() {
+    const sb = sprintBoard();
+    const pb = productBoard();
+    if (!confirm(`"${state.sprint.name}" kapatılsın mı?\n\n` +
+                 `• Tamamlanan işler Arşiv'e taşınacak.\n` +
+                 `• Tamamlanmayanlar Product Backlog'a geri dönecek.\n` +
+                 `• Yeni Sprint başlayacak ve sprint geçmişe kaydedilecek.`)) return;
+    pushHistory();
+
+    const archive = columnOf(pb, 'Arşiv');
+    const backlog = columnOf(pb, 'Backlog');
+    const closedAt = today();
+
+    const snapshotCards = [];
+    let total = 0, done = 0, pts = 0, donePts = 0;
+    for (const col of sb.columns) {
+      for (const id of col.cardIds) {
+        const card = sb.cards[id];
+        if (!card) continue;
+        total++; pts += +card.points || 0;
+        if (card.done) { done++; donePts += +card.points || 0; }
+        snapshotCards.push({
+          id: card.id, title: card.title,
+          priority: card.priority || '', tags: card.tags || [],
+          done: !!card.done, doneAt: card.doneAt || null, column: col.title,
+          points: +card.points || 0, startedAt: card.startedAt || null, createdAt: card.createdAt || null
+        });
+      }
+    }
+
+    for (const col of sb.columns) {
+      for (const id of [...col.cardIds]) {
+        const card = sb.cards[id];
+        if (!card) continue;
+        const target = card.done ? archive : backlog;
+        card.selected = false;
+        delete card.sprint;
+        pb.cards[id] = card;
+        if (!card.done) delete card.startedAt;
+        col.cardIds = col.cardIds.filter(x => x !== id);
+        const ploc = findCardLocation(id, PRODUCT_BOARD_ID);
+        if (ploc) ploc.col.cardIds.splice(ploc.idx, 1);
+        if (!target.cardIds.includes(id)) target.cardIds.push(id);
+      }
+    }
+
+    sb.columns.forEach(c => { c.cardIds = []; });
+    sb.cards = {};
+
+    state.sprintHistory.push({
+      number: state.sprint.number, name: state.sprint.name,
+      startedAt: state.sprint.startedAt, closedAt,
+      total, done, carryOver: total - done, points: pts, donePoints: donePts,
+      goal: state.sprint.goal || '', cfd: sb.cfd || {},
+      scopeAdded: lateCount('a'), scopeRemoved: lateCount('r'), cards: snapshotCards
+    });
+
+    sb.cfd = {};
+    state.sprint.number += 1;
+    state.sprint.name = 'Sprint ' + state.sprint.number;
+    state.sprint.startedAt = today();
+    state.sprint.goal = ''; state.sprint.endDate = ''; state.sprint.events = [];
+
+    save(); renderAll();
+  }
+
+  // ---------- Panolar ----------
+  const boardsNav = document.getElementById('boards');
+
+  function renderBoards() {
+    boardsNav.innerHTML = '';
+    for (const id of state.boardOrder) {
+      const b = state.boards[id];
+      if (!b) continue;
+      boardsNav.appendChild(makeTab(b));
+    }
+    boardsNav.appendChild(makeReleaseTab());
+    boardsNav.appendChild(makeHistoryTab());
+    const add = document.createElement('button');
+    add.className = 'add-board'; add.textContent = '+ Pano';
+    add.title = 'Yeni kişisel pano';
+    add.addEventListener('click', addBoard);
+    boardsNav.appendChild(add);
+  }
+
+  function makeTab(b) {
+    const tab = document.createElement('div');
+    tab.className = 'board-tab'
+      + (b.id === state.activeBoard ? ' active' : '')
+      + (b.type ? ' system' : '');
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', b.id === state.activeBoard);
+    tab.tabIndex = 0;
+    const name = document.createElement('span');
+    name.textContent = b.name;
+    if (!b.type) name.title = 'Yeniden adlandırmak için çift tıkla';
+    name.addEventListener('dblclick', e => {
+      e.stopPropagation(); if (b.type) return; renameBoard(b);
+    });
+    tab.appendChild(name);
+    if (!b.type && state.boardOrder.length > 2) {
+      const close = document.createElement('span');
+      close.className = 'close'; close.textContent = '×';
+      close.title = 'Panoyu sil';
+      close.addEventListener('click', e => { e.stopPropagation(); deleteBoard(b); });
+      tab.appendChild(close);
+    }
+    tab.addEventListener('click', () => selectBoard(b.id));
+    tab.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectBoard(b.id); }
+    });
+    return tab;
+  }
+
+  function makeReleaseTab() {
+    const tab = document.createElement('div');
+    tab.className = 'board-tab release' + (isReleaseView() ? ' active' : '');
+    tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', isReleaseView()); tab.tabIndex = 0;
+    const name = document.createElement('span');
+    name.textContent = '🎯 Teslimatlar' + (state.releases.length ? ` (${state.releases.length})` : '');
+    tab.appendChild(name);
+    tab.addEventListener('click', () => selectBoard(RELEASE_BOARD_ID));
+    tab.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectBoard(RELEASE_BOARD_ID); }
+    });
+    return tab;
+  }
+
+  function makeHistoryTab() {
+    const tab = document.createElement('div');
+    tab.className = 'board-tab history' + (state.activeBoard === HISTORY_BOARD_ID ? ' active' : '');
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', state.activeBoard === HISTORY_BOARD_ID);
+    tab.tabIndex = 0;
+    const name = document.createElement('span');
+    name.textContent = '📊 Sprint Geçmişi' + (state.sprintHistory.length ? ` (${state.sprintHistory.length})` : '');
+    tab.appendChild(name);
+    tab.addEventListener('click', () => selectBoard(HISTORY_BOARD_ID));
+    tab.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectBoard(HISTORY_BOARD_ID); }
+    });
+    return tab;
+  }
+
+  function selectBoard(id) {
+    if (id === state.activeBoard) return;
+    state.activeBoard = id;
+    save(); renderAll();
+  }
+  function addBoard() {
+    const name = prompt('Yeni pano adı:', 'Pano ' + (state.boardOrder.length - 1));
+    if (!name || !name.trim()) return;
+    pushHistory();
+    const id = uid();
+    state.boards[id] = {
+      id, name: name.trim(),
+      columns: [
+        { id: uid(), title: 'Yapılacak',    cardIds: [], wipLimit: 0 },
+        { id: uid(), title: 'Devam Ediyor', cardIds: [], wipLimit: 0 },
+        { id: uid(), title: 'Bitti',        cardIds: [], wipLimit: 0 }
+      ],
+      cards: {}
+    };
+    state.boardOrder.push(id);
+    state.activeBoard = id;
+    save(); renderAll();
+  }
+  function renameBoard(b) {
+    const n = prompt('Yeni ad:', b.name);
+    if (n && n.trim() && n.trim() !== b.name) {
+      pushHistory(); b.name = n.trim(); save(); renderAll();
+    }
+  }
+  function deleteBoard(b) {
+    if (b.type) return;
+    if (state.boardOrder.length <= 2) return;
+    if (!confirm(`"${b.name}" panosu ve tüm kartları silinsin mi?`)) return;
+    pushHistory();
+    delete state.boards[b.id];
+    state.boardOrder = state.boardOrder.filter(x => x !== b.id);
+    if (state.activeBoard === b.id) state.activeBoard = state.boardOrder[0];
+    save(); renderAll();
+  }
+
+  // ---------- Tahta render ----------
+  const boardEl = document.getElementById('board');
+  const historyView = document.getElementById('historyView');
+  const sprintBar = document.getElementById('sprintBar');
+  const sprintTitle = document.getElementById('sprintTitle');
+  const sprintStats = document.getElementById('sprintStats');
+  const progressBar = document.getElementById('progressBar');
+
+  function renderAll() {
+    renderBoards();
+    if (isHistoryView() || isReleaseView()) {
+      boardEl.style.display = 'none';
+      sprintBar.style.display = 'none';
+      historyView.classList.add('active');
+      if (isReleaseView()) renderReleases(); else renderHistory();
+      return;
+    }
+    historyView.classList.remove('active');
+    boardEl.style.display = 'flex';
+    render();
+    renderSprintBar();
+  }
+
+  function renderSprintBar() {
+    const b = active();
+    if (!b || b.type !== 'sprint') { sprintBar.style.display = 'none'; return; }
+    sprintBar.style.display = 'flex';
+    const total = b.columns.reduce((s, c) => s + c.cardIds.length, 0);
+    const done = b.columns.reduce(
+      (s, c) => s + c.cardIds.filter(id => b.cards[id] && b.cards[id].done).length, 0);
+    let pts = 0, donePts = 0;
+    for (const c of b.columns) for (const id of c.cardIds) {
+      const k = b.cards[id]; if (!k) continue;
+      pts += +k.points || 0; if (k.done) donePts += +k.points || 0;
+    }
+    const s = state.sprint;
+    let t = s.name + ' · başlangıç ' + s.startedAt;
+    if (s.endDate) {
+      const left = Math.round((new Date(s.endDate + 'T00:00:00') - new Date().setHours(0,0,0,0)) / 864e5);
+      t += ' → ' + s.endDate + (left >= 0 ? ` (${left} gün kaldı)` : ` (${-left} gün gecikti)`);
+    }
+    if (s.goal) t += ' · 🎯 ' + s.goal;
+    sprintTitle.textContent = t; sprintTitle.title = t;
+    sprintStats.textContent = `Tamamlanan: ${done} / ${total}` + (pts ? ` · Puan: ${donePts} / ${pts}` : '');
+    progressBar.style.width = pts ? (donePts / pts * 100) + '%' : (total ? (done / total * 100) + '%' : '0%');
+  }
+
+  function render() {
+    const b = active();
+    if (!b) { boardEl.innerHTML = '<p class="empty">Pano yok.</p>'; return; }
+    boardEl.innerHTML = '';
+
+    for (const col of b.columns) {
+      const colEl = document.createElement('section');
+      colEl.className = 'column';
+      colEl.dataset.colId = col.id;
+      colEl.setAttribute('aria-label', `Sütun: ${col.title}`);
+
+      const count = col.cardIds.length;
+      const wipExceeded = col.wipLimit > 0 && count > col.wipLimit;
+      if (wipExceeded) colEl.classList.add('wip-exceeded');
+
+      const head = document.createElement('div');
+      head.className = 'column-head';
+      head.draggable = true;
+
+      const h2 = document.createElement('h2');
+      h2.textContent = col.title;
+      h2.tabIndex = 0;
+      h2.addEventListener('dblclick', e => { e.stopPropagation(); renameColumn(col); });
+      h2.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); renameColumn(col); }
+      });
+
+      const countEl = document.createElement('span');
+      countEl.className = 'count' + (wipExceeded ? ' warn' : '');
+      countEl.textContent = col.wipLimit > 0 ? `${count}/${col.wipLimit}` : String(count);
+
+      const wipBtn = document.createElement('button');
+      wipBtn.textContent = 'WIP';
+      wipBtn.title = 'WIP limiti ayarla';
+      wipBtn.style.fontSize = '11px'; wipBtn.style.padding = '2px 6px';
+      wipBtn.addEventListener('click', e => { e.stopPropagation(); setWip(col); });
+
+      const del = document.createElement('button');
+      del.textContent = '×';
+      del.title = 'Sütunu sil';
+      del.addEventListener('click', e => { e.stopPropagation(); deleteColumn(col); });
+
+      if (!b.type) head.append(h2, countEl, wipBtn, del);
+      else head.append(h2, countEl, wipBtn);
+
+      colEl.appendChild(head);
+
+      head.addEventListener('dragstart', e => {
+        e.dataTransfer.setData('application/x-col', col.id);
+        e.dataTransfer.effectAllowed = 'move';
+        colEl.classList.add('col-dragging');
+      });
+      head.addEventListener('dragend', () => colEl.classList.remove('col-dragging'));
+      colEl.addEventListener('dragover', e => {
+        if (e.dataTransfer.types.includes('application/x-col')) e.preventDefault();
+      });
+      colEl.addEventListener('drop', e => {
+        const srcId = e.dataTransfer.getData('application/x-col');
+        if (!srcId || srcId === col.id) return;
+        e.preventDefault(); e.stopPropagation();
+        reorderColumn(srcId, col.id);
+      });
+
+      const list = document.createElement('ul');
+      list.className = 'cards';
+      list.dataset.colId = col.id;
+      wireCardDropZone(list, col, b);
+
+      const visible = col.cardIds.filter(id => b.cards[id] && matchesFilter(b.cards[id]));
+      if (!visible.length) {
+        const li = document.createElement('li');
+        li.className = 'empty';
+        li.textContent = state.filter ? 'Eşleşme yok' : 'Kart yok';
+        list.appendChild(li);
+      }
+      for (const id of visible) list.appendChild(renderCard(b.cards[id], col, b));
+      colEl.appendChild(list);
+
+      const addBtn = document.createElement('button');
+      addBtn.className = 'add-card';
+      addBtn.textContent = '+ Kart ekle';
+      addBtn.addEventListener('click', () => openCardDialog({columnId: col.id, isNew: true}));
+      colEl.appendChild(addBtn);
+
+      boardEl.appendChild(colEl);
+    }
+
+    boardEl.querySelectorAll('.column').forEach(colEl => {
+      const col = b.columns.find(c => c.id === colEl.dataset.colId);
+      if (!col) return;
+      colEl.addEventListener('dragover', e => {
+        if (e.dataTransfer.types.includes('text/plain')) e.preventDefault();
+      });
+      colEl.addEventListener('drop', e => {
+        const id = e.dataTransfer.getData('text/plain');
+        if (!id) return;
+        e.preventDefault();
+        if (!col.cardIds.includes(id)) {
+          moveCard(id, col, col.cardIds.length);
+        }
+      });
+    });
+  }
+
+  function renderCard(card, col, board) {
+    const li = document.createElement('li');
+    li.className = 'card'
+      + (card.priority ? ` priority-${card.priority}` : '')
+      + (card.done ? ' done' : '')
+      + (card.selected ? ' locked' : '');
+    li.draggable = true;
+    li.tabIndex = 0;
+    li.dataset.cardId = card.id;
+    li.setAttribute('role', 'button');
+    li.setAttribute('aria-label', `Kart: ${card.title}`);
+    if (card.selected) li.title = 'Sprint\'e alınmış (kilitli)';
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    if (board.type === 'product') {
+      cb.checked = !!card.selected;
+      cb.title = 'Sprint Backlog\'a al / çıkar';
+      cb.addEventListener('change', e => {
+        e.stopPropagation();
+        pushHistory(); toggleCardInSprint(card, cb.checked); save(); renderAll();
+      });
+      cb.addEventListener('click', e => e.stopPropagation());
+    } else if (board.type === 'sprint') {
+      cb.checked = !!card.done;
+      cb.title = 'Tamamlandı olarak işaretle';
+      cb.addEventListener('change', e => {
+        e.stopPropagation(); pushHistory();
+        if (cb.checked) {
+          const doneCol = columnOf(board, 'Bitti');
+          const loc = findCardLocation(card.id, board.id);
+          if (loc && doneCol) { loc.col.cardIds.splice(loc.idx, 1); doneCol.cardIds.push(card.id); }
+          card.done = true; card.doneAt = today();
+          if (card.sprint && !card.startedAt) card.startedAt = today();
+          logEv('d', card);
+        } else {
+          const todo = columnOf(board, 'Yapılacak');
+          const loc = findCardLocation(card.id, board.id);
+          if (loc && todo) { loc.col.cardIds.splice(loc.idx, 1); todo.cardIds.push(card.id); }
+          card.done = false; delete card.doneAt;
+          logEv('u', card);
+        }
+        save(); renderAll();
+      });
+      cb.addEventListener('click', e => e.stopPropagation());
+    } else {
+      cb.checked = !!card.done;
+      cb.title = 'Tamamlandı';
+      cb.addEventListener('change', e => {
+        e.stopPropagation(); pushHistory();
+        card.done = cb.checked;
+        if (cb.checked) card.doneAt = today(); else delete card.doneAt;
+        save(); render();
+      });
+      cb.addEventListener('click', e => e.stopPropagation());
+    }
+
+    const main = document.createElement('div');
+    main.className = 'card-main';
+    const title = document.createElement('div');
+    title.className = 'card-title';
+    title.textContent = card.title;
+
+    const meta = document.createElement('div');
+    meta.className = 'card-meta';
+    if (card.due) {
+      const d = document.createElement('span');
+      d.className = 'due';
+      const t0 = new Date(); t0.setHours(0,0,0,0);
+      if (new Date(card.due + 'T00:00:00') < t0) d.classList.add('overdue');
+      d.textContent = '📅 ' + card.due;
+      meta.appendChild(d);
+    }
+    const relOf = card.release && state.releases.find(r => r.id === card.release);
+    if (relOf) {
+      const rb = document.createElement('span');
+      rb.className = 'tag'; rb.style.background = '#00875a'; rb.title = 'Teslimat: ' + relOf.name;
+      rb.textContent = '🎯 ' + relOf.name.slice(0, 16) + (card.role ? ' · ' + ROLE[card.role] : '') + (card.kind === 'enabler' ? ' ⚙' : '');
+      meta.appendChild(rb);
+    }
+    if (card.checklist && card.checklist.length) {
+      const ck = document.createElement('span');
+      const dn = card.checklist.filter(i => i.d).length;
+      ck.className = 'tag'; ck.style.background = dn === card.checklist.length ? '#36b37e' : '#6554c0';
+      ck.textContent = `☑ ${dn}/${card.checklist.length}`;
+      ck.style.cursor = 'pointer'; ck.title = 'Maddeleri göster / gizle';
+      ck.addEventListener('click', e => {
+        e.stopPropagation();
+        if (openLists.has(card.id)) openLists.delete(card.id); else openLists.add(card.id);
+        renderAll();
+      });
+      meta.appendChild(ck);
+    }
+    if (card.points) {
+      const p = document.createElement('span');
+      p.className = 'tag'; p.style.background = '#5e6c84'; p.textContent = card.points + ' sp';
+      meta.appendChild(p);
+    }
+    if (card.done && card.doneAt) {
+      const s = document.createElement('span');
+      s.className = 'done-at'; s.textContent = '✓ ' + card.doneAt;
+      meta.appendChild(s);
+    }
+    (card.tags || []).forEach(t => {
+      const s = document.createElement('span');
+      s.className = 'tag'; s.style.background = tagColor(t);
+      s.textContent = t;
+      meta.appendChild(s);
+    });
+
+    main.append(title);
+    if (meta.childNodes.length) main.appendChild(meta);
+    if (card.checklist && card.checklist.length && openLists.has(card.id)) {
+      const cl = document.createElement('div');
+      cl.style.cssText = 'margin-top:6px;font-size:12px;display:flex;flex-direction:column;gap:3px';
+      cl.addEventListener('click', e => e.stopPropagation());
+      card.checklist.forEach(item => {
+        const lb = document.createElement('label');
+        lb.style.cssText = 'display:flex;gap:6px;align-items:flex-start;cursor:pointer';
+        const c2 = document.createElement('input');
+        c2.type = 'checkbox'; c2.checked = !!item.d; c2.style.cssText = 'width:14px;height:14px;margin-top:1px';
+        c2.addEventListener('change', () => { pushHistory(); item.d = c2.checked; save(); renderAll(); });
+        const sp = document.createElement('span');
+        sp.textContent = item.t;
+        if (item.d) sp.style.cssText = 'text-decoration:line-through;color:#5e6c84';
+        lb.append(c2, sp); cl.appendChild(lb);
+      });
+      main.appendChild(cl);
+    }
+    li.append(cb, main);
+
+    li.addEventListener('dragstart', e => {
+      e.dataTransfer.setData('text/plain', card.id);
+      e.dataTransfer.effectAllowed = 'move';
+      li.classList.add('dragging');
+    });
+    li.addEventListener('dragend', () => { li.classList.remove('dragging'); renderAll(); });
+    li.addEventListener('click', () => openCardDialog({cardId: card.id, columnId: col.id}));
+    li.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault(); openCardDialog({cardId: card.id, columnId: col.id});
+      }
+      if (e.key === 'Delete') {
+        e.preventDefault();
+        if (card.selected) {
+          toast('Sprint\'e alınmış kart silinemez. Önce backlog\'a geri alın.');
+          return;
+        }
+        deleteCard(card.id);
+      }
+    });
+
+    return li;
+  }
+
+  function wireCardDropZone(list, col, board) {
+    list.addEventListener('dragover', e => {
+      if (!e.dataTransfer.types.includes('text/plain')) return;
+      e.preventDefault();
+      const after = getDragAfterElement(list, e.clientY);
+      const dragging = document.querySelector('.dragging');
+      if (!dragging) return;
+      if (after == null) list.appendChild(dragging);
+      else list.insertBefore(dragging, after);
+    });
+    list.addEventListener('drop', e => {
+      const id = e.dataTransfer.getData('text/plain');
+      if (!id) return;
+      e.preventDefault(); e.stopPropagation();
+      const isMovingIn = !findCardLocation(id, board.id)
+        || findCardLocation(id, board.id).col !== col;
+      if (isMovingIn && !checkWip(col, 1)) { renderAll(); return; }
+
+      const newOrder = [...list.querySelectorAll('.card')].map(el => el.dataset.cardId);
+      if (!newOrder.includes(id)) newOrder.push(id);
+
+      pushHistory();
+      const src = findCardLocation(id, board.id);
+      if (src) src.col.cardIds.splice(src.idx, 1);
+      // Filtre yüzünden DOM'da görünmeyen kartları kaybetme
+      const hidden = col.cardIds.filter(x => x !== id && !newOrder.includes(x));
+      col.cardIds = [...newOrder, ...hidden];
+      if (board.type === 'product') syncProductSelection(board.cards[id], col.title);
+      else syncDoneState(board.cards[id], col.title);
+      save(); renderAll();
+    });
+  }
+
+  function getDragAfterElement(container, y) {
+    const els = [...container.querySelectorAll('.card:not(.dragging)')];
+    return els.reduce((closest, child) => {
+      const box = child.getBoundingClientRect();
+      const offset = y - box.top - box.height / 2;
+      if (offset < 0 && offset > closest.offset) return {offset, element: child};
+      return closest;
+    }, {offset: Number.NEGATIVE_INFINITY, element: null}).element;
+  }
+
+  function moveCard(cardId, targetCol, index, silent) {
+    const boardId = state.activeBoard;
+    const b = state.boards[boardId];
+    const src = findCardLocation(cardId, boardId);
+    if (!src) return;
+    if (src.col !== targetCol && !checkWip(targetCol, 1)) return;
+    if (!silent) pushHistory();
+    src.col.cardIds.splice(src.idx, 1);
+    if (src.col === targetCol && src.idx < index) index--;
+    targetCol.cardIds.splice(Math.max(0, index), 0, cardId);
+    if (b.type === 'product') syncProductSelection(b.cards[cardId], targetCol.title);
+    else syncDoneState(b.cards[cardId], targetCol.title);
+    save(); renderAll();
+  }
+
+  // ---------- Sprint Geçmişi Görünümü ----------
+  function renderHistory() {
+    historyView.innerHTML = '';
+    const hist = state.sprintHistory;
+
+    const grid = document.createElement('div');
+    grid.className = 'history-grid';
+    const totalSprints = hist.length;
+    const totalDone = hist.reduce((s, h) => s + h.done, 0);
+    const avgDone = totalSprints ? (totalDone / totalSprints) : 0;
+    const last = hist[hist.length - 1];
+
+    grid.appendChild(statCard('Toplam Sprint', String(totalSprints)));
+    grid.appendChild(statCard('Ort. Tamamlanan Kart',
+      (totalSprints ? avgDone.toFixed(1) : '0') + ' iş/sprint'));
+    grid.appendChild(statCard('Toplam Tamamlanan', String(totalDone)));
+    const totalPts = hist.reduce((s, h) => s + (h.donePoints || 0), 0);
+    grid.appendChild(statCard('Ortalama Velocity (puan)', totalSprints ? (totalPts / totalSprints).toFixed(1) : '0'));
+    const dd = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
+    const dcards = hist.flatMap(h => h.cards || []).filter(c => c.done && c.doneAt);
+    const avgBy = f => {
+      const v = dcards.map(f).filter(x => x !== null && x >= 0);
+      return v.length ? (v.reduce((s, x) => s + x, 0) / v.length).toFixed(1) + ' gün' : '—';
+    };
+    grid.appendChild(statCard('Ort. Cycle Time', avgBy(c => c.startedAt ? dd(c.startedAt, c.doneAt) : null)));
+    grid.appendChild(statCard('Ort. Lead Time', avgBy(c => c.createdAt ? dd(c.createdAt, c.doneAt) : null)));
+    grid.appendChild(statCard('Son Sprint',
+      last ? `${last.done}/${last.total}` : '—'));
+    historyView.appendChild(grid);
+
+    if (!totalSprints) {
+      const p = document.createElement('p');
+      p.className = 'empty';
+      p.style.background = '#fff';
+      p.style.borderRadius = '8px';
+      p.style.padding = '24px';
+      p.textContent = 'Henüz kapatılmış sprint yok. Sprint Backlog panosundan "Sprint\'i Kapat" ile ilk kaydı oluştur.';
+      historyView.appendChild(p);
+      return;
+    }
+
+    historyView.appendChild(renderVelocityChart(hist));
+
+    const table = document.createElement('table');
+    table.className = 'history-table';
+    table.innerHTML = `
+      <thead>
+        <tr>
+          <th>Sprint</th><th>Başlangıç</th><th>Kapanış</th>
+          <th>Toplam</th><th>Tamamlanan</th><th>Devreden</th><th>Puan</th><th>Kapsam Δ</th><th>Oran</th>
+        </tr>
+      </thead>
+      <tbody></tbody>`;
+    const tbody = table.querySelector('tbody');
+    for (const h of hist) {
+      const tr = document.createElement('tr');
+      tr.className = 'clickable';
+      tr.title = 'Detay için tıkla';
+      const ratio = h.total ? Math.round(h.done / h.total * 100) : 0;
+      tr.innerHTML = `
+        <td><strong>${escapeHtml(h.name)}</strong></td>
+        <td>${escapeHtml(h.startedAt)}</td>
+        <td>${escapeHtml(h.closedAt)}</td>
+        <td>${h.total}</td>
+        <td style="color:var(--done);font-weight:600">${h.done}</td>
+        <td>${h.carryOver}</td>
+        <td>${h.donePoints || 0} / ${h.points || 0}</td>
+        <td>+${h.scopeAdded || 0} / −${h.scopeRemoved || 0}</td>
+        <td><span class="ratio">
+          <div class="ratio-bar"><div style="width:${ratio}%"></div></div>
+          ${ratio}%
+        </span></td>`;
+      tr.addEventListener('click', () => openHistoryDetail(h));
+      tbody.appendChild(tr);
+    }
+    historyView.appendChild(table);
+  }
+
+  function statCard(label, value) {
+    const d = document.createElement('div');
+    d.className = 'stat-card';
+    const l = document.createElement('div');
+    l.className = 'label'; l.textContent = label;
+    const v = document.createElement('div');
+    v.className = 'value'; v.textContent = value;
+    d.append(l, v);
+    return d;
+  }
+
+  // Gelişmiş velocity grafiği: tüm sprint'ler, ort. çizgisi, legend, tarih etiketleri
+  function renderVelocityChart(hist) {
+    const wrap = document.createElement('div');
+    wrap.className = 'chart-wrap';
+
+    // Puan girilmiş sprint varsa puan bazlı, yoksa kart sayısı bazlı çiz
+    const usePts = hist.some(h => (h.points || 0) > 0);
+    const U = usePts ? 'puan' : 'kart';
+    const tot = h => usePts ? (h.points || 0) : h.total;
+    const dn = h => usePts ? (h.donePoints || 0) : h.done;
+    const avg = hist.reduce((s, h) => s + dn(h), 0) / hist.length;
+    const h3 = document.createElement('h3');
+    h3.textContent = 'Velocity Grafiği (' + U + ')';
+    const sub = document.createElement('div');
+    sub.className = 'chart-sub';
+    sub.textContent = `Sprint başına tamamlanan ${U} · ortalama ${avg.toFixed(1)} ${U}/sprint · ${hist.length} sprint`;
+    wrap.append(h3, sub);
+
+    const scroll = document.createElement('div');
+    scroll.className = 'chart-scroll';
+
+    const ns = 'http://www.w3.org/2000/svg';
+    // Her sprint için minimum 60px genişlik; toplam genişlik içeriğe göre büyür
+    const slotW = 64;
+    const P = {t: 30, r: 20, b: 46, l: 30};
+    const W = Math.max(560, P.l + P.r + hist.length * slotW);
+    const H = 240;
+
+    const max = Math.max(...hist.map(tot), avg, 1);
+    const chartH = H - P.t - P.b;
+    const yOf = v => P.t + chartH - (v / max) * chartH;
+
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('width', W);
+    svg.setAttribute('height', H);
+    svg.style.display = 'block';
+
+    // Yatay kılavuz çizgileri ve Y ekseni değerleri
+    const ticks = 4;
+    for (let i = 0; i <= ticks; i++) {
+      const v = Math.round((max / ticks) * i);
+      const y = yOf(v);
+      const line = document.createElementNS(ns, 'line');
+      line.setAttribute('x1', P.l); line.setAttribute('x2', W - P.r);
+      line.setAttribute('y1', y); line.setAttribute('y2', y);
+      line.setAttribute('stroke', '#dfe1e6');
+      line.setAttribute('stroke-width', '1');
+      svg.appendChild(line);
+      const t = document.createElementNS(ns, 'text');
+      t.setAttribute('x', P.l - 6); t.setAttribute('y', y + 3);
+      t.setAttribute('text-anchor', 'end');
+      t.setAttribute('class', 'chart-label');
+      t.textContent = v;
+      svg.appendChild(t);
+    }
+
+    // Ortalama çizgisi
+    const avgY = yOf(avg);
+    const avgLine = document.createElementNS(ns, 'line');
+    avgLine.setAttribute('x1', P.l); avgLine.setAttribute('x2', W - P.r);
+    avgLine.setAttribute('y1', avgY); avgLine.setAttribute('y2', avgY);
+    avgLine.setAttribute('stroke', '#ff991f');
+    avgLine.setAttribute('stroke-width', '1.5');
+    avgLine.setAttribute('stroke-dasharray', '6 4');
+    svg.appendChild(avgLine);
+    const avgLabel = document.createElementNS(ns, 'text');
+    avgLabel.setAttribute('x', W - P.r - 4); avgLabel.setAttribute('y', avgY - 5);
+    avgLabel.setAttribute('text-anchor', 'end');
+    avgLabel.setAttribute('class', 'chart-label');
+    avgLabel.style.fill = '#ff991f';
+    avgLabel.style.fontWeight = '600';
+    avgLabel.textContent = 'ort. ' + avg.toFixed(1);
+    svg.appendChild(avgLabel);
+
+    // Çubuklar
+    hist.forEach((h, i) => {
+      const slotX = P.l + i * slotW;
+      const bw = slotW * 0.6;
+      const x = slotX + (slotW - bw) / 2;
+
+      // Toplam (arka plan çubuğu)
+      const totalY = yOf(tot(h));
+      const r1 = document.createElementNS(ns, 'rect');
+      r1.setAttribute('x', x); r1.setAttribute('y', totalY);
+      r1.setAttribute('width', bw); r1.setAttribute('height', Math.max(0, P.t + chartH - totalY));
+      r1.setAttribute('rx', 3);
+      r1.setAttribute('fill', '#dfe1e6');
+      svg.appendChild(r1);
+
+      // Tamamlanan (öndeki yeşil çubuk)
+      const doneY = yOf(dn(h));
+      const r2 = document.createElementNS(ns, 'rect');
+      r2.setAttribute('x', x); r2.setAttribute('y', doneY);
+      r2.setAttribute('width', bw); r2.setAttribute('height', Math.max(0, P.t + chartH - doneY));
+      r2.setAttribute('rx', 3);
+      r2.setAttribute('fill', '#36b37e');
+      svg.appendChild(r2);
+
+      // Tamamlanan değeri (çubuğun üstünde)
+      const val = document.createElementNS(ns, 'text');
+      val.setAttribute('x', x + bw / 2); val.setAttribute('y', doneY - 5);
+      val.setAttribute('text-anchor', 'middle');
+      val.setAttribute('class', 'chart-label');
+      val.style.fill = '#36b37e';
+      val.style.fontWeight = '700';
+      val.textContent = dn(h);
+      svg.appendChild(val);
+
+      // Toplam değeri (daha küçük, gri, biraz daha yukarıda) — sadece farklıysa
+      if (tot(h) !== dn(h)) {
+        const tv = document.createElementNS(ns, 'text');
+        tv.setAttribute('x', x + bw / 2); tv.setAttribute('y', totalY - 5);
+        tv.setAttribute('text-anchor', 'middle');
+        tv.setAttribute('class', 'chart-label');
+        tv.style.fill = '#97a0af';
+        tv.textContent = tot(h);
+        svg.appendChild(tv);
+      }
+
+      // X ekseni: sprint etiketi
+      const label = document.createElementNS(ns, 'text');
+      label.setAttribute('x', x + bw / 2); label.setAttribute('y', H - P.b + 16);
+      label.setAttribute('text-anchor', 'middle');
+      label.setAttribute('class', 'chart-label');
+      label.style.fontWeight = '600';
+      label.textContent = 'S' + h.number;
+      svg.appendChild(label);
+
+      // X ekseni: kapanış tarihi
+      const date = document.createElementNS(ns, 'text');
+      date.setAttribute('x', x + bw / 2); date.setAttribute('y', H - P.b + 30);
+      date.setAttribute('text-anchor', 'middle');
+      date.setAttribute('class', 'chart-date');
+      date.textContent = h.closedAt.slice(5); // MM-DD
+      svg.appendChild(date);
+
+      // Oran etiketi (çubuğun içinde, üst kısımda) — küçük
+      if (tot(h)) {
+        const ratio = Math.round(dn(h) / tot(h) * 100);
+        const rt = document.createElementNS(ns, 'text');
+        rt.setAttribute('x', x + bw / 2); rt.setAttribute('y', H - P.b - 2);
+        rt.setAttribute('text-anchor', 'middle');
+        rt.setAttribute('class', 'chart-date');
+        rt.textContent = ratio + '%';
+        svg.appendChild(rt);
+      }
+    });
+
+    scroll.appendChild(svg);
+    wrap.appendChild(scroll);
+
+    // Legend
+    const legend = document.createElement('div');
+    legend.className = 'chart-legend';
+    legend.innerHTML = `
+      <span><span class="sw" style="background:#36b37e"></span>Tamamlanan (${U})</span>
+      <span><span class="sw" style="background:#dfe1e6"></span>Planlanan (${U})</span>
+      <span><span class="sw" style="background:#ff991f"></span>Ortalama (${avg.toFixed(1)})</span>`;
+    wrap.appendChild(legend);
+
+    return wrap;
+  }
+
+  const histDetailDialog = document.getElementById('histDetailDialog');
+  function openHistoryDetail(h) {
+    document.getElementById('histTitle').textContent =
+      h.name + ' — ' + h.startedAt + ' → ' + h.closedAt;
+    const ratio = h.total ? Math.round(h.done / h.total * 100) : 0;
+    document.getElementById('histSummary').innerHTML = (h.goal ? '<p>🎯 ' + escapeHtml(h.goal) + '</p>' : '') + `
+      <div class="history-grid" style="margin-bottom:8px">
+        <div class="stat-card"><div class="label">Toplam</div><div class="value">${h.total}</div></div>
+        <div class="stat-card"><div class="label">Tamamlanan</div><div class="value" style="color:var(--done)">${h.done}</div></div>
+        <div class="stat-card"><div class="label">Devreden</div><div class="value">${h.carryOver}</div></div>
+        <div class="stat-card"><div class="label">Oran</div><div class="value">${ratio}%</div></div>
+      </div>`;
+
+    const lists = document.getElementById('histLists');
+    lists.innerHTML = '';
+    const doneList = document.createElement('div');
+    const doneTitle = document.createElement('h4');
+    doneTitle.textContent = `Tamamlanan (${h.done})`;
+    doneTitle.style.margin = '12px 0 4px';
+    doneList.appendChild(doneTitle);
+    const ul1 = document.createElement('ul');
+    ul1.className = 'hist-list';
+    (h.cards || []).filter(c => c.done).forEach(c => {
+      const li = document.createElement('li');
+      li.className = 'done';
+      li.innerHTML = `✓ ${escapeHtml(c.title)} <span class="meta">${escapeHtml(c.doneAt || '')} · ${escapeHtml(c.column)}</span>`;
+      ul1.appendChild(li);
+    });
+    if (!ul1.children.length) {
+      const li = document.createElement('li');
+      li.textContent = 'Tamamlanan iş yok';
+      ul1.appendChild(li);
+    }
+    doneList.appendChild(ul1);
+
+    const carryList = document.createElement('div');
+    const carryTitle = document.createElement('h4');
+    carryTitle.textContent = `Devreden (${h.carryOver})`;
+    carryTitle.style.margin = '12px 0 4px';
+    carryList.appendChild(carryTitle);
+    const ul2 = document.createElement('ul');
+    ul2.className = 'hist-list';
+    (h.cards || []).filter(c => !c.done).forEach(c => {
+      const li = document.createElement('li');
+      li.innerHTML = `○ ${escapeHtml(c.title)} <span class="meta">${escapeHtml(c.column)}</span>`;
+      ul2.appendChild(li);
+    });
+    if (!ul2.children.length) {
+      const li = document.createElement('li');
+      li.textContent = 'Devreden iş yok';
+      ul2.appendChild(li);
+    }
+    carryList.appendChild(ul2);
+
+    const cf = document.createElement('div');
+    cf.innerHTML = '<h4 style="margin:12px 0 4px">Kümülatif Akış (CFD)</h4>' + cfdHtml(h.cfd);
+    lists.append(cf, doneList, carryList);
+    histDetailDialog.showModal();
+  }
+  document.getElementById('histClose').addEventListener('click', () => histDetailDialog.close());
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({
+      '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+    }[c]));
+  }
+
+  // ---------- WIP ----------
+  function checkWip(col, incoming) {
+    if (!col.wipLimit || col.wipLimit <= 0) return true;
+    if (col.cardIds.length + incoming > col.wipLimit) {
+      return confirm(
+        `"${col.title}" sütunu WIP limitini (${col.wipLimit}) aşacak.\n` +
+        `Mevcut: ${col.cardIds.length}, gelen: ${incoming}.\nDevam edilsin mi?`
+      );
+    }
+    return true;
+  }
+  function setWip(col) {
+    const v = prompt(`"${col.title}" için WIP limiti (0 = limitsiz):`, String(col.wipLimit || 0));
+    if (v === null) return;
+    const n = parseInt(v, 10);
+    if (isNaN(n) || n < 0) return;
+    pushHistory(); col.wipLimit = n; save(); render();
+  }
+
+  // ---------- Sütun sıralama ----------
+  function reorderColumn(srcId, targetId) {
+    const b = active();
+    const fromIdx = b.columns.findIndex(c => c.id === srcId);
+    const toIdx = b.columns.findIndex(c => c.id === targetId);
+    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+    pushHistory();
+    const [moved] = b.columns.splice(fromIdx, 1);
+    b.columns.splice(toIdx, 0, moved);
+    save(); render();
+  }
+
+  // ---------- Kart CRUD ----------
+  const dialog = document.getElementById('cardDialog');
+  const form = document.getElementById('cardForm');
+  const fTitle = document.getElementById('fTitle');
+  const fDesc = document.getElementById('fDesc');
+  const fPriority = document.getElementById('fPriority');
+  const fDue = document.getElementById('fDue');
+  const tagInput = document.getElementById('tagInput');
+  const tagEditor = document.getElementById('tagEditor');
+  const colorPalette = document.getElementById('colorPalette');
+  const btnDelete = document.getElementById('btnDelete');
+  const lockNotice = document.getElementById('lockNotice');
+  const fPoints = document.getElementById('fPoints');
+  const fColumn = document.getElementById('fColumn');
+  const fCheck = document.getElementById('fCheck');
+  const fRelease = document.getElementById('fRelease');
+  const fRole = document.getElementById('fRole');
+  const fKind = document.getElementById('fKind');
+
+  function openCardDialog({cardId, columnId, isNew}) {
+    editing = {cardId, columnId, isNew};
+    editingTag = null;
+    document.getElementById('dlgTitle').textContent = isNew ? 'Yeni Kart' : 'Kartı Düzenle';
+    lockNotice.style.display = 'none';
+    form.reset();
+    fColumn.innerHTML = '';
+    active().columns.forEach(c => {
+      const o = document.createElement('option'); o.value = c.id; o.textContent = c.title; fColumn.appendChild(o);
+    });
+    fColumn.value = columnId;
+    const curRel = cardId && active().cards[cardId] ? active().cards[cardId].release : '';
+    fRelease.innerHTML = '<option value="">—</option>';
+    state.releases.filter(r => r.status !== 'delivered' || r.id === curRel).forEach(r => {
+      const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; fRelease.appendChild(o);
+    });
+    tagEditor.querySelectorAll('.tag-chip').forEach(el => el.remove());
+
+    if (isNew) {
+      btnDelete.style.display = 'none';
+      btnDelete.disabled = false;
+    } else {
+      const b = active();
+      const c = b.cards[cardId];
+      if (!c) return;
+      fTitle.value = c.title || '';
+      fDesc.value = c.desc || '';
+      fPriority.value = c.priority || '';
+      fDue.value = c.due || '';
+      fPoints.value = c.points ?? '';
+      fCheck.value = checklistText(c.checklist);
+      fRelease.value = c.release || ''; fRole.value = c.role || ''; fKind.value = c.kind || '';
+      (c.tags || []).forEach(t => addTagChip(t));
+
+      btnDelete.style.display = '';
+      if (c.selected) {
+        btnDelete.disabled = true;
+        btnDelete.title = 'Sprint\'e alınmış kart silinemez. Önce backlog\'a geri alın.';
+        lockNotice.style.display = '';
+      } else {
+        btnDelete.disabled = false;
+        btnDelete.title = 'Kartı sil';
+      }
+    }
+    renderPalette();
+    dialog.showModal();
+    fTitle.focus();
+  }
+
+  function currentTags() {
+    return [...tagEditor.querySelectorAll('.tag-chip')].map(el => el.dataset.tag);
+  }
+  function addTagChip(name) {
+    if (currentTags().includes(name)) return;
+    const chip = document.createElement('span');
+    chip.className = 'tag-chip';
+    chip.dataset.tag = name;
+    chip.style.background = tagColor(name);
+    chip.textContent = name;
+    chip.title = 'Renk değiştirmek için tıkla';
+    chip.addEventListener('click', () => { editingTag = name; renderPalette(); });
+    const x = document.createElement('button');
+    x.type = 'button'; x.textContent = '×'; x.title = 'Kaldır';
+    x.addEventListener('click', () => {
+      chip.remove();
+      if (editingTag === name) { editingTag = null; renderPalette(); }
+    });
+    chip.appendChild(x);
+    tagEditor.insertBefore(chip, tagInput);
+  }
+  function renderPalette() {
+    colorPalette.innerHTML = '';
+    if (!editingTag) {
+      const hint = document.createElement('span');
+      hint.style.fontSize = '11px'; hint.style.color = '#5e6c84';
+      hint.textContent = 'Renk değiştirmek için bir etikete tıkla.';
+      colorPalette.appendChild(hint);
+      return;
+    }
+    const cur = tagColor(editingTag);
+    for (const color of TAG_COLORS) {
+      const sw = document.createElement('div');
+      sw.className = 'swatch' + (color === cur ? ' selected' : '');
+      sw.style.background = color;
+      sw.addEventListener('click', () => {
+        pushHistory(); setTagColor(editingTag, color); save();
+        const chip = tagEditor.querySelector(`.tag-chip[data-tag="${CSS.escape(editingTag)}"]`);
+        if (chip) chip.style.background = color;
+        renderPalette();
+      });
+      colorPalette.appendChild(sw);
+    }
+    const reset = document.createElement('button');
+    reset.type = 'button'; reset.textContent = 'Sıfırla';
+    reset.style.fontSize = '11px'; reset.style.padding = '2px 6px';
+    reset.addEventListener('click', () => {
+      delete state.tags[editingTag];
+      const chip = tagEditor.querySelector(`.tag-chip[data-tag="${CSS.escape(editingTag)}"]`);
+      if (chip) chip.style.background = tagColor(editingTag);
+      renderPalette();
+    });
+    colorPalette.appendChild(reset);
+  }
+
+  tagInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      const v = tagInput.value.trim().replace(/,$/, '');
+      if (v) { addTagChip(v); tagInput.value = ''; }
+    }
+    if (e.key === 'Backspace' && !tagInput.value) {
+      const chips = tagEditor.querySelectorAll('.tag-chip');
+      if (chips.length) chips[chips.length - 1].remove();
+    }
+  });
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    if (!editing) return;
+    const data = {
+      title: fTitle.value.trim(),
+      desc: fDesc.value.trim(),
+      priority: fPriority.value,
+      due: fDue.value,
+      points: fPoints.value === '' ? '' : Math.max(0, parseInt(fPoints.value, 10) || 0),
+      checklist: parseChecklist(fCheck.value),
+      release: fRelease.value, role: fRole.value, kind: fKind.value,
+      tags: currentTags()
+    };
+    if (!data.title) return;
+    pushHistory();
+    const b = active();
+    if (editing.isNew) {
+      const id = uid();
+      const col = b.columns.find(c => c.id === (fColumn.value || editing.columnId));
+      const card = {id, ...data, selected: false, createdAt: today()};
+      if (b.type === 'sprint') card.sprint = state.sprint.number;
+      if (col && col.title === 'Bitti') { card.done = true; card.doneAt = today(); }
+      b.cards[id] = card;
+      if (col) col.cardIds.push(id);
+      if (b.type === 'product' && col) syncProductSelection(card, col.title);
+      if (b.type === 'sprint') {
+        logEv('a', card); if (card.done) logEv('d', card);
+        if (col && col.title !== 'Yapılacak') card.startedAt = today();
+      }
+    } else {
+      Object.assign(b.cards[editing.cardId], data);
+      const tgt = b.columns.find(c => c.id === fColumn.value);
+      if (tgt && tgt.id !== editing.columnId) moveCard(editing.cardId, tgt, tgt.cardIds.length, true);
+    }
+    save(); renderAll();
+    dialog.close();
+    editing = null;
+  });
+
+  document.getElementById('btnCancel').addEventListener('click', () => dialog.close());
+  btnDelete.addEventListener('click', () => {
+    if (!editing) return;
+    if (editing.isNew) return;
+    const c = active().cards[editing.cardId];
+    if (c && c.selected) {
+      toast('Sprint\'e alınmış kart silinemez. Önce backlog\'a geri alın.');
+      return;
+    }
+    deleteCard(editing.cardId);
+    dialog.close();
+  });
+
+  // Merkezi silme: selected ise reddet
+  function deleteCard(cardId) {
+    const b = active();
+    // Kart hangi panoda olursa olsun selected ise silinemez
+    let target = null;
+    for (const bid of Object.keys(state.boards)) {
+      const bb = state.boards[bid];
+      if (bb.cards[cardId]) { target = bb.cards[cardId]; break; }
+    }
+    if (target && target.selected) {
+      toast('Sprint\'e alınmış kart silinemez. Önce backlog\'a geri alın.');
+      return false;
+    }
+    pushHistory();
+    if (target && target.sprint === state.sprint.number) { if (target.done) logEv('u', target); logEv('r', target); }
+    // Sistem panosundan silme: tüm panolardan kaldır
+    if (b.type === 'product' || b.type === 'sprint') {
+      for (const bid of Object.keys(state.boards)) {
+        const bb = state.boards[bid];
+        for (const c of bb.columns) c.cardIds = c.cardIds.filter(x => x !== cardId);
+        delete bb.cards[cardId];
+      }
+      save(); renderAll(); return true;
+    }
+    const loc = findCardLocation(cardId, b.id);
+    if (!loc) return false;
+    loc.col.cardIds.splice(loc.idx, 1);
+    delete b.cards[cardId];
+    save(); renderAll(); return true;
+  }
+
+  // ---------- Sütun CRUD ----------
+  function addColumn() {
+    const b = active();
+    if (b.type) { alert('Sistem panolarında sütun eklenemez.'); return; }
+    const title = prompt('Sütun adı:');
+    if (!title || !title.trim()) return;
+    pushHistory();
+    b.columns.push({id: uid(), title: title.trim(), cardIds: [], wipLimit: 0});
+    save(); render();
+  }
+  function renameColumn(col) {
+    const b = active();
+    if (b.type) { alert('Sistem panolarında sütun adı değiştirilemez.'); return; }
+    const t = prompt('Yeni sütun adı:', col.title);
+    if (t && t.trim() && t.trim() !== col.title) {
+      pushHistory(); col.title = t.trim(); save(); render();
+    }
+  }
+  function deleteColumn(col) {
+    const b = active();
+    if (b.type) { alert('Sistem panolarında sütun silinemez.'); return; }
+    // Sprint'e alınmış kart varsa sütunu silme
+    const hasSelected = col.cardIds.some(id => b.cards[id] && b.cards[id].selected);
+    if (hasSelected) {
+      alert('Bu sütunda Sprint\'e alınmış kart(lar) var. Önce backlog\'a geri alın.');
+      return;
+    }
+    if (!confirm(`"${col.title}" sütunu ve içindeki kartlar silinsin mi?`)) return;
+    pushHistory();
+    col.cardIds.forEach(id => delete b.cards[id]);
+    b.columns = b.columns.filter(c => c !== col);
+    save(); render();
+  }
+
+  // ---------- Arama ----------
+  document.getElementById('search').addEventListener('input', e => {
+    state.filter = e.target.value;
+    render();
+  });
+
+  // ---------- İçe/Dışa Aktarma ----------
+  document.getElementById('export').addEventListener('click', () => {
+    const payload = {
+      version: 5,
+      boards: state.boards, boardOrder: state.boardOrder,
+      tags: state.tags, sprint: state.sprint,
+      sprintHistory: state.sprintHistory, releases: state.releases
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'kanban-scrum-' + today() + '.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  document.getElementById('import').addEventListener('click', () => {
+    document.getElementById('fileInput').click();
+  });
+  document.getElementById('fileInput').addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (!confirm('İçe aktarma mevcut tüm panoların yerini alacak (Ctrl+Z ile geri alınabilir). Devam edilsin mi?')) { e.target.value = ''; return; }
+      try {
+        if (file.name.endsWith('.md')) importMarkdown(reader.result);
+        else importJson(reader.result);
+      } catch (err) { alert('İçe aktarma hatası: ' + err.message); }
+      e.target.value = '';
+    };
+    reader.readAsText(file);
+  });
+
+  function importJson(text) {
+    const d = JSON.parse(text);
+    pushHistory();
+    if (d.boards && d.boardOrder) {
+      state.boards = d.boards;
+      state.boardOrder = d.boardOrder;
+      state.tags = d.tags || {};
+      state.sprint = d.sprint || state.sprint;
+      state.releases = d.releases || [];
+      state.sprintHistory = d.sprintHistory || [];
+      if (!(state.boards[state.activeBoard] || state.activeBoard === HISTORY_BOARD_ID || state.activeBoard === RELEASE_BOARD_ID)) state.activeBoard = d.boardOrder[0];
+      if (!state.boards[PRODUCT_BOARD_ID]) {
+        const pb = makeProductBoard(); state.boards[pb.id] = pb; state.boardOrder.unshift(pb.id);
+      }
+      if (!state.boards[SPRINT_BOARD_ID]) {
+        const sb = makeSprintBoard(); state.boards[sb.id] = sb; state.boardOrder.push(sb.id);
+      }
+    } else {
+      const src = d.boards || (d.columns ? {tmp: {id:'tmp', name:'İçe Aktarılan', columns:d.columns, cards:d.cards||{}}} : null);
+      if (!src) throw new Error('Geçersiz JSON');
+      const pb = makeProductBoard();
+      const sb = makeSprintBoard();
+      const backlog = columnOf(pb, 'Backlog');
+      for (const bid of Object.keys(src)) {
+        const b = src[bid];
+        for (const col of b.columns) {
+          for (const id of col.cardIds) {
+            const c = b.cards[id];
+            if (!c) continue;
+            c.selected = false;
+            c.tags = c.tags || [];
+            pb.cards[id] = c;
+            backlog.cardIds.push(id);
+          }
+        }
+      }
+      state.boards = {[pb.id]: pb, [sb.id]: sb};
+      state.boardOrder = [pb.id, sb.id];
+      state.activeBoard = sb.id;
+      state.sprintHistory = [];
+    }
+    relink();
+    save(); renderAll();
+  }
+
+  function importMarkdown(text) {
+    const lines = text.split(/\r?\n/);
+    const pb = makeProductBoard();
+    const sb = makeSprintBoard();
+    const backlog = columnOf(pb, 'Backlog');
+    for (const line of lines) {
+      const m = line.match(/^-\s+\[([ xX])\]\s+(.+)/);
+      if (m) {
+        const id = uid();
+        const isDone = m[1] !== ' ';
+        pb.cards[id] = {
+          id, title: m[2].trim(), desc: '', priority: '', due: '', tags: [], selected: false,
+          ...(isDone ? {done: true, doneAt: today()} : {})
+        };
+        (isDone ? columnOf(pb, 'Arşiv') : backlog).cardIds.push(id);
+      }
+    }
+    if (!Object.keys(pb.cards).length) throw new Error('Markdown içinde kart bulunamadı');
+    pushHistory();
+    state.boards = {[pb.id]: pb, [sb.id]: sb};
+    state.boardOrder = [pb.id, sb.id];
+    state.activeBoard = sb.id;
+    state.sprintHistory = [];
+    save(); renderAll();
+  }
+
+  // ---------- Klavye ----------
+  document.addEventListener('keydown', e => {
+    const mod = e.ctrlKey || e.metaKey;
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || '') || dialog.open || histDetailDialog.open;
+    if (typing && mod && ['z', 'y'].includes(e.key.toLowerCase())) return;
+    if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+    else if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
+      e.preventDefault(); redo();
+    } else if (mod && e.key.toLowerCase() === 'f') {
+      e.preventDefault(); document.getElementById('search').focus();
+    } else if (e.key === 'Escape' && dialog.open) dialog.close();
+    else if (e.key === 'Escape' && histDetailDialog.open) histDetailDialog.close();
+  });
+
+  document.getElementById('addCol').addEventListener('click', addColumn);
+  document.getElementById('undo').addEventListener('click', undo);
+  document.getElementById('redo').addEventListener('click', redo);
+  document.getElementById('closeSprint').addEventListener('click', closeSprint);
+  document.getElementById('editSprint').addEventListener('click', () => {
+    const g = prompt('Sprint hedefi:', state.sprint.goal || ''); if (g === null) return;
+    const d = prompt('Bitiş tarihi (YYYY-AA-GG, boş = yok):', state.sprint.endDate || ''); if (d === null) return;
+    if (d.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(d.trim())) { alert('Tarih biçimi YYYY-AA-GG olmalı.'); return; }
+    pushHistory(); state.sprint.goal = g.trim(); state.sprint.endDate = d.trim(); save(); renderAll();
+  });
+  // ---------- Teslimatlar (Release) ----------
+  const allCards = () => Object.values(Object.assign({}, productBoard().cards, sprintBoard().cards));
+  const addDays = (s, n) => {
+    const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  };
+  const dayDiff = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
+
+  function velocityInfo() {
+    const v = state.sprintHistory.filter(h => (h.donePoints || 0) > 0).slice(-6).map(h => h.donePoints);
+    if (!v.length) return null;
+    const s = state.sprint;
+    const len = s.endDate && s.endDate > s.startedAt ? dayDiff(s.startedAt, s.endDate) : 14;
+    return {opt: Math.max(...v), avg: v.reduce((a, b) => a + b, 0) / v.length, pess: Math.min(...v), len, n: v.length};
+  }
+  function relStats(r) {
+    const pts = c => +c.points || 0;
+    const cards = allCards().filter(c => c.release === r.id);
+    const scope = cards.filter(c => c.role !== 'wont');
+    const sum = (arr, f) => arr.reduce((a, c) => a + (!f || f(c) ? pts(c) : 0), 0);
+    const must = scope.filter(c => c.role === 'must');
+    return {cards, scope, total: sum(scope), done: sum(scope, c => c.done),
+      mustTotal: sum(must), mustDone: sum(must, c => c.done),
+      noPts: scope.filter(c => !c.done && !pts(c)).length, noRole: cards.filter(c => !c.role).length};
+  }
+  // [iyimser, gerçekçi, kötümser] teslim tarihleri
+  function estDates(rem, vel) {
+    if (rem <= 0) return ['Tamam', 'Tamam', 'Tamam'];
+    if (!vel) return ['—', '—', '—'];
+    return [vel.opt, vel.avg, vel.pess].map(v => addDays(today(), Math.ceil(rem / v) * vel.len));
+  }
+
+  function editRelease(r) {
+    const name = prompt('Teslimat adı (ör. MVP):', r ? r.name : ''); if (!name || !name.trim()) return;
+    const value = prompt('Değer ifadesi (kullanıcı ne yapabilir hale gelir?):', r ? (r.value || '') : ''); if (value === null) return;
+    const target = prompt('Hedef tarih (YYYY-AA-GG, boş = yok):', r ? (r.target || '') : ''); if (target === null) return;
+    if (target.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(target.trim())) { alert('Tarih biçimi YYYY-AA-GG olmalı.'); return; }
+    const m = prompt('Bu teslimat MVP mi? (e / h)', r && r.mvp ? 'e' : 'h'); if (m === null) return;
+    pushHistory();
+    const data = {name: name.trim(), value: value.trim(), target: target.trim(), mvp: /^e/i.test(m.trim())};
+    if (r) Object.assign(r, data); else state.releases.push({id: uid(), status: 'active', ...data});
+    save(); renderAll();
+  }
+  function deliverRelease(r) {
+    const st = relStats(r), open = st.scope.filter(c => !c.done).length;
+    if (!confirm(`"${r.name}" teslim edildi olarak kapatılsın mı?` + (open ? `\n\n${open} kart tamamlanmamış; kayıtta açık görünecek.` : ''))) return;
+    const note = prompt('Teslim notu (isteğe bağlı):', ''); if (note === null) return;
+    pushHistory();
+    r.status = 'delivered'; r.deliveredAt = today(); r.note = note.trim();
+    r.snapshot = st.cards.map(c => ({title: c.title, points: +c.points || 0, role: c.role || '', kind: c.kind || '',
+      done: !!c.done, doneAt: c.doneAt || null}));
+    save(); renderAll();
+  }
+  function reopenRelease(r) {
+    pushHistory(); r.status = 'active'; delete r.deliveredAt; delete r.snapshot; delete r.note; save(); renderAll();
+  }
+  function deleteRelease(r) {
+    if (!confirm(`"${r.name}" teslimatı silinsin mi? Kartlar silinmez, yalnızca teslimat bağı kalkar.`)) return;
+    pushHistory();
+    allCards().forEach(c => { if (c.release === r.id) delete c.release; });
+    state.releases = state.releases.filter(x => x !== r);
+    save(); renderAll();
+  }
+
+  function releaseCard(r, vel) {
+    const el = document.createElement('div');
+    el.className = 'chart-wrap';
+    const delivered = r.status === 'delivered';
+    const ord = {must: 0, should: 1, could: 2, wont: 3};
+    const kindTxt = k => k === 'enabler' ? 'enabler' : k === 'value' ? 'değer' : '';
+    let html = `<h3 style="font-size:16px">${escapeHtml(r.name)} ` +
+      (r.mvp ? '<span class="tag" style="background:#6554c0">MVP</span> ' : '') +
+      (delivered ? `<span class="tag" style="background:#36b37e">Teslim edildi ${escapeHtml(r.deliveredAt)}</span>` : '') + '</h3>' +
+      `<div class="chart-sub">${r.value ? '🎯 ' + escapeHtml(r.value) : 'Değer ifadesi girilmemiş'}` +
+      `${r.target ? ' · hedef ' + escapeHtml(r.target) : ''}</div>`;
+    let list;
+    if (delivered) {
+      const snap = r.snapshot || [];
+      const tp = snap.reduce((a, c) => a + c.points, 0), dp = snap.filter(c => c.done).reduce((a, c) => a + c.points, 0);
+      html += `<p style="font-size:13px">Teslim edilen: ${dp} / ${tp} puan · ${snap.length} kart` +
+        `${r.note ? '<br>Not: ' + escapeHtml(r.note) : ''}</p>`;
+      list = [...snap].sort((a, b) => (ord[a.role] ?? 4) - (ord[b.role] ?? 4))
+        .map(c => ({done: c.done, title: c.title, role: c.role, kind: c.kind, points: c.points}));
+    } else {
+      const st = relStats(r);
+      const pct = st.total ? Math.round(st.done / st.total * 100) : 0;
+      html += `<div style="height:8px;background:#dfe1e6;border-radius:4px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--done)"></div></div>` +
+        `<p style="font-size:13px">Puan ${st.done} / ${st.total} (%${pct}) · Must ${st.mustDone} / ${st.mustTotal} · ${st.scope.length} kart (Won't hariç)</p>`;
+      const warn = [];
+      if (st.noPts) warn.push(`${st.noPts} açık kartın puanı yok, tahmin eksik`);
+      if (st.noRole) warn.push(`${st.noRole} kartın rolü seçilmemiş`);
+      if (r.mvp && !st.mustTotal) warn.push('MVP için Must rolünde puanlı kart yok');
+      if (warn.length) html += `<p style="font-size:12px;color:var(--danger)">⚠ ${warn.map(escapeHtml).join(' · ')}</p>`;
+      const mRem = st.mustTotal - st.mustDone, aRem = st.total - st.done;
+      const mE = estDates(mRem, vel), aE = estDates(aRem, vel);
+      let verdict = '';
+      if (st.mustTotal && mRem <= 0) verdict = '🟢 Must işler tamam';
+      else if (r.target && vel && st.mustTotal) {
+        verdict = mE[1] > r.target ? '🔴 Hedefe yetişmez (gerçekçi tahmin hedeften sonra)'
+          : mE[2] > r.target ? '🟠 Risk var (kötümser tahmin hedeften sonra)' : '🟢 Hedefe yetişir (kötümser tahmin bile hedeften önce)';
+      }
+      if (verdict) html += `<p style="font-size:13px;font-weight:600">${verdict}</p>`;
+      const row = (lbl, rem, c) => `<tr><td>${lbl}</td><td>${rem}</td>${c.map(x => `<td>${x}</td>`).join('')}</tr>`;
+      html += '<table class="history-table"><thead><tr><th></th><th>Kalan puan</th><th>İyimser</th><th>Gerçekçi</th><th>Kötümser</th></tr></thead><tbody>' +
+        row('Must (minimum değer)', mRem, mE) + row('Tüm kapsam', aRem, aE) + '</tbody></table>';
+      list = [...st.cards].sort((a, b) => (ord[a.role] ?? 4) - (ord[b.role] ?? 4))
+        .map(c => ({done: !!c.done, title: c.title, role: c.role, kind: c.kind, points: +c.points || 0}));
+    }
+    html += '<ul class="hist-list">' + (list.map(c =>
+      `<li class="${c.done ? 'done' : ''}">${c.done ? '✓' : '○'} ${escapeHtml(c.title)} <span class="meta">` +
+      `${[ROLE[c.role] || 'rolsüz', kindTxt(c.kind), c.points ? c.points + ' sp' : 'puansız'].filter(Boolean).join(' · ')}</span></li>`).join('') ||
+      '<li>Bu teslimata bağlı kart yok. Kart penceresinden "Teslimat" seçin.</li>') + '</ul>' +
+      '<div style="display:flex;gap:8px;margin-top:10px">' +
+      '<button data-a="edit">Düzenle</button>' +
+      (delivered ? '<button data-a="reopen">Yeniden aç</button>' : '<button class="primary" data-a="deliver">Teslim edildi</button>') +
+      '<button class="danger" data-a="del">Sil</button></div>';
+    el.innerHTML = html;
+    const act = {edit: () => editRelease(r), deliver: () => deliverRelease(r), reopen: () => reopenRelease(r), del: () => deleteRelease(r)};
+    el.querySelectorAll('button[data-a]').forEach(b => b.addEventListener('click', act[b.dataset.a]));
+    return el;
+  }
+
+  function renderReleases() {
+    historyView.innerHTML = '';
+    const vel = velocityInfo();
+    const bar = document.createElement('div');
+    bar.style.cssText = 'display:flex;gap:12px;align-items:center;margin-bottom:16px;flex-wrap:wrap';
+    const add = document.createElement('button');
+    add.className = 'primary'; add.textContent = '+ Yeni Teslimat';
+    add.addEventListener('click', () => editRelease(null));
+    const hint = document.createElement('span');
+    hint.style.cssText = 'font-size:12px;color:var(--muted)';
+    hint.textContent = vel
+      ? `Tahmin: son ${vel.n} sprint velocity ${vel.pess}–${vel.opt} puan (ort. ${vel.avg.toFixed(1)}), sprint ≈ ${vel.len} gün`
+      : 'Tarih tahmini için en az 1 kapanmış ve puanlı sprint gerekir.';
+    bar.append(add, hint);
+    historyView.appendChild(bar);
+    if (!state.releases.length) {
+      const p = document.createElement('p');
+      p.className = 'empty'; p.style.cssText = 'background:#fff;border-radius:8px;padding:24px';
+      p.textContent = 'Henüz teslimat yok. "+ Yeni Teslimat" ile (ör. MVP) açın, sonra kart penceresinden kartlara teslimat, rol ve tür atayın.';
+      historyView.appendChild(p);
+      return;
+    }
+    state.releases.forEach(r => historyView.appendChild(releaseCard(r, vel)));
+  }
+
+  // ---------- Kümülatif Akış Diyagramı ----------
+  function snapCfd() {
+    const t = today();
+    for (const b of Object.values(state.boards || {})) {
+      b.cfd = b.cfd || {};
+      b.cfd[t] = b.columns.map(c => [c.title, c.cardIds.filter(id => b.cards[id]).length]);
+      const ks = Object.keys(b.cfd).sort();
+      while (ks.length > 180) delete b.cfd[ks.shift()];
+    }
+  }
+  function cfdHtml(cfd) {
+    const keys = Object.keys(cfd || {}).sort();
+    if (!keys.length) return '<p class="chart-sub">Bu pano için henüz veri yok.</p>';
+    const fmt = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const days = []; let cur = null;
+    for (let d = new Date(keys[0] + 'T00:00:00'); fmt(d) <= keys[keys.length - 1] && days.length < 400; d.setDate(d.getDate() + 1)) {
+      const k = fmt(d); if (cfd[k]) cur = cfd[k]; days.push([k, cur]);
+    }
+    const titles = cfd[keys[keys.length - 1]].map(c => c[0]);
+    const val = (snap, t) => (snap.find(c => c[0] === t) || [0, 0])[1];
+    if (days.length < 2) {
+      return '<p class="chart-sub">Grafik için en az 2 günlük veri gerekir. Şu an: ' +
+        titles.map(t => escapeHtml(t) + ' ' + val(days[0][1], t)).join(' · ') + '</p>';
+    }
+    const order = [...titles].reverse();                       // alttan üste: son sütun en altta
+    const rows = days.map(([, s]) => order.map(t => val(s, t)));
+    const maxV = Math.max(...rows.map(r => r.reduce((a, b) => a + b, 0)), 1);
+    const W = 560, H = 240, L = 30, Rr = 16, T = 12, B = 26, n = days.length - 1;
+    const x = i => L + i * (W - L - Rr) / n, y = v => T + (H - T - B) * (1 - v / maxV);
+    const pal = ['#97a0af', '#4c9aff', '#ff991f', '#6554c0', '#00b8d9', '#ff5630'];
+    const colorOf = t => t === titles[titles.length - 1] ? '#36b37e' : pal[titles.indexOf(t) % pal.length];
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px">`;
+    for (let k = 0; k <= 4; k++) {
+      const v = maxV * k / 4;
+      svg += `<line x1="${L}" x2="${W - Rr}" y1="${y(v)}" y2="${y(v)}" stroke="#dfe1e6"/>` +
+             `<text x="${L - 6}" y="${y(v) + 3}" text-anchor="end" class="chart-label">${Math.round(v)}</text>`;
+    }
+    order.forEach((t, k) => {
+      const lower = i => rows[i].slice(0, k).reduce((a, b) => a + b, 0);
+      const up = days.map((_, i) => x(i) + ',' + y(lower(i) + rows[i][k]));
+      const lo = days.map((_, i) => x(i) + ',' + y(lower(i))).reverse();
+      svg += `<polygon points="${up.concat(lo).join(' ')}" fill="${colorOf(t)}" fill-opacity=".85" stroke="#fff" stroke-width=".5"/>`;
+    });
+    svg += `<text x="${L}" y="${H - 8}" class="chart-date">${days[0][0].slice(5)}</text>` +
+           `<text x="${W - Rr}" y="${H - 8}" text-anchor="end" class="chart-date">${days[n][0].slice(5)}</text></svg>`;
+    return svg + '<div class="chart-legend">' +
+      titles.map(t => `<span><span class="sw" style="background:${colorOf(t)}"></span>${escapeHtml(t)}</span>`).join('') +
+      '</div><p class="chart-sub" style="margin-top:8px">Bir bandın dikey kalınlığı o sütundaki kart sayısıdır; üst sınır toplam kapsamı gösterir. ' +
+      'Bantlar genişliyorsa iş o sütunda birikiyor (darboğaz) demektir.</p>';
+  }
+  const cfdDialog = document.getElementById('cfdDialog');
+  document.getElementById('showCfd').addEventListener('click', () => {
+    const b = active();
+    if (!b) { toast('CFD için bir pano seçin'); return; }
+    document.getElementById('cfdTitle').textContent = '📊 Kümülatif Akış — ' + b.name;
+    document.getElementById('cfdBody').innerHTML = cfdHtml(b.cfd);
+    cfdDialog.showModal();
+  });
+  document.getElementById('cfdClose').addEventListener('click', () => cfdDialog.close());
+
+  const burnDialog = document.getElementById('burnDialog');
+  function openBurndown() {
+    const s = state.sprint, ev = s.events || [];
+    const usePts = ev.some(e => e.p > 0), unit = usePts ? 'puan' : 'kart';
+    const w = e => usePts ? e.p : 1;
+    const fmt = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const t = today();
+    const last = (s.endDate && s.endDate > t) ? s.endDate : t;
+    const days = [];
+    for (let d = new Date(s.startedAt + 'T00:00:00'); fmt(d) <= last && days.length < 120; d.setDate(d.getDate() + 1)) days.push(fmt(d));
+    if (!days.length) days.push(t);
+    const sign = {a: 1, u: 1, r: -1, d: -1};
+    const rem = day => ev.filter(e => e.d <= day).reduce((a, e) => a + sign[e.t] * w(e), 0);
+    const planned = ev.filter(e => e.t === 'a' && e.d <= s.startedAt).reduce((a, e) => a + w(e), 0);
+    const actual = days.filter(d => d <= t).map(rem);
+    const maxV = Math.max(planned, ...actual, 1);
+    const W = 560, H = 220, L = 36, Rr = 16, T = 14, B = 26, n = Math.max(days.length - 1, 1);
+    const x = i => L + i * (W - L - Rr) / n, y = v => T + (H - T - B) * (1 - v / maxV);
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px">`;
+    for (let k = 0; k <= 4; k++) {
+      const v = maxV * k / 4;
+      svg += `<line x1="${L}" x2="${W - Rr}" y1="${y(v)}" y2="${y(v)}" stroke="#dfe1e6"/>` +
+             `<text x="${L - 6}" y="${y(v) + 3}" text-anchor="end" class="chart-label">${Math.round(v)}</text>`;
+    }
+    const hasIdeal = s.endDate && s.endDate >= s.startedAt;
+    if (hasIdeal) svg += `<line x1="${x(0)}" y1="${y(planned)}" x2="${x(days.length - 1)}" y2="${y(0)}" stroke="#ff991f" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+    svg += `<polyline fill="none" stroke="#0052cc" stroke-width="2" points="${actual.map((v, i) => x(i) + ',' + y(v)).join(' ')}"/>`;
+    actual.forEach((v, i) => { svg += `<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="#0052cc"/>`; });
+    svg += `<text x="${L}" y="${H - 8}" class="chart-date">${days[0].slice(5)}</text>` +
+           `<text x="${W - Rr}" y="${H - 8}" text-anchor="end" class="chart-date">${days[days.length - 1].slice(5)}</text></svg>`;
+
+    const late = ev.filter(e => (e.t === 'a' || e.t === 'r') && e.d > s.startedAt);
+    const sum = ty => late.filter(e => e.t === ty).reduce((a, e) => a + w(e), 0);
+    const rows = late.map(e => `<li>${escapeHtml(e.d.slice(5))} · <strong>${e.t === 'a' ? '+' : '−'}</strong> ${escapeHtml(e.n)}` +
+      `${e.p ? ` <span class="meta">${e.p} sp</span>` : ''}</li>`).join('');
+    document.getElementById('burnBody').innerHTML = svg +
+      `<div class="chart-legend"><span><span class="sw" style="background:#0052cc"></span>Kalan iş (${unit})</span>` +
+      (hasIdeal ? `<span><span class="sw" style="background:#ff991f"></span>İdeal</span>` : '') + `</div>` +
+      (hasIdeal ? '' : `<p class="chart-sub">İdeal çizgi için "Hedef / Bitiş" ile bitiş tarihi girin.</p>`) +
+      `<div class="history-grid" style="margin-top:12px">` +
+      `<div class="stat-card"><div class="label">Başlangıç kapsamı</div><div class="value">${planned}</div></div>` +
+      `<div class="stat-card"><div class="label">Sonradan eklenen</div><div class="value">+${sum('a')}</div></div>` +
+      `<div class="stat-card"><div class="label">Çıkarılan</div><div class="value">−${sum('r')}</div></div></div>` +
+      `<h4 style="margin:8px 0 4px">Kapsam değişiklikleri (sprint başlangıç gününden sonra)</h4>` +
+      `<ul class="hist-list">${rows || '<li>Kapsam değişikliği yok</li>'}</ul>`;
+    burnDialog.showModal();
+  }
+  document.getElementById('showBurn').addEventListener('click', openBurndown);
+  document.getElementById('burnClose').addEventListener('click', () => burnDialog.close());
+  window.addEventListener('storage', e => {
+    if (e.key === STORAGE_KEY && e.newValue) { load(); renderAll(); toast('Başka sekmede güncellendi'); }
+  });
+
+  // ---------- Başlat ----------
+  load();
+  if (!state.activeBoard) Object.assign(state, defaultData());
+  renderAll();
+})();
+</script>
+</body>
+</html>
